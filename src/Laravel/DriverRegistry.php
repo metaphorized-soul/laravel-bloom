@@ -6,6 +6,7 @@ namespace SunnyNath\Bloom\Laravel;
 
 use Closure;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Redis\Factory as RedisFactory;
 use Illuminate\Database\DatabaseManager;
 use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
@@ -16,6 +17,8 @@ use SunnyNath\Bloom\Drivers\File\FileStore;
 use SunnyNath\Bloom\Drivers\File\FileStoreOptions;
 use SunnyNath\Bloom\Drivers\Memory\MemoryStore;
 use SunnyNath\Bloom\Drivers\Memory\MemoryStoreOptions;
+use SunnyNath\Bloom\Drivers\Redis\RedisStore;
+use SunnyNath\Bloom\Drivers\Redis\RedisStoreOptions;
 
 final class DriverRegistry
 {
@@ -25,7 +28,7 @@ final class DriverRegistry
     public function extend(mixed $implementation, Closure $factory): void
     {
         $type = Configuration::identifier($implementation);
-        if (in_array($type, ['memory', 'file', 'database'], true) || isset($this->factories[$type])) {
+        if (in_array($type, ['memory', 'file', 'database', 'redis'], true) || isset($this->factories[$type])) {
             throw new InvalidConfiguration('Bloom implementation already registered.');
         }
         $this->factories[$type] = $factory;
@@ -36,6 +39,25 @@ final class DriverRegistry
     {
         $type = Configuration::identifier($config['driver'] ?? null);
         unset($config['driver']);
+        if ($type === 'redis') {
+            $defaults = ['connection' => 'default', 'namespace' => null, 'prefix' => 'bloom', 'max_filter_bytes' => 2097152, 'max_filters' => 128, 'batch_size' => 128];
+            $s = $config + $defaults;
+            $name = $s['connection'];
+            if (array_diff_key($config, $defaults) !== [] || ! is_string($name) || ! preg_match('/\A[A-Za-z0-9_-]{1,128}\z/', $name)) {
+                throw new InvalidConfiguration('Invalid Redis configuration.');
+            }
+            $options = new RedisStoreOptions($s['namespace'], $s['prefix'], $s['max_filter_bytes'], $s['max_filters'], $s['batch_size']);
+            try {
+                $manager = $app->make(RedisFactory::class);
+                if (! is_object($client = $manager->connection($name)->client())) {
+                    throw new StorageFailure('Redis client unavailable.');
+                }
+            } catch (\Throwable $e) {
+                throw new StorageFailure('Cannot resolve Laravel Redis connection.', 0, $e);
+            }
+
+            return new RedisStore($client, $options);
+        }
         if ($type === 'database') {
             $defaults = ['connection' => null, 'namespace' => null, 'table_prefix' => 'bloom_', 'max_filter_bytes' => 8388608, 'max_filters' => 1024, 'batch_size' => 512, 'transaction_attempts' => 3];
             if (array_diff_key($config, $defaults) !== []) {

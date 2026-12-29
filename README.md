@@ -1,6 +1,6 @@
 # Laravel Bloom
 
-Sunny Nath’s `sunnynath/laravel-bloom` is an unpublished general-purpose PHP Bloom filter package with [optional Laravel integration](docs/architecture/laravel-integration.md). Use a [standalone filter](docs/architecture/standard-bloom-filter.md) or choose interchangeable [memory](docs/architecture/memory-driver.md), [filesystem](docs/architecture/filesystem-driver.md) and [transactional database](docs/architecture/database.md) drivers. Redis and RedisBloom are planned.
+Sunny Nath’s `sunnynath/laravel-bloom` is an unpublished general-purpose PHP Bloom filter package with [optional Laravel integration](docs/architecture/laravel-integration.md). Use a [standalone filter](docs/architecture/standard-bloom-filter.md) or choose interchangeable [memory](docs/architecture/memory-driver.md), [filesystem](docs/architecture/filesystem-driver.md), [transactional database](docs/architecture/database.md) and [standard Redis bitmap](docs/architecture/redis.md) drivers. Memory remains the default. Native RedisBloom is planned separately.
 
 Keep persistent filters synchronised with the authoritative data source. Bloom transactions commit separately from application records. See [deployment and reconciliation](docs/deployment/environments.md).
 
@@ -12,6 +12,18 @@ $possible = Bloom::filter('users')->mightContain('john@example.com');
 ```
 
 Memory membership lasts within one application scope. [Named declarations](docs/architecture/laravel-configuration.md) supply settings only.
+
+## Standard Redis
+
+Use a dedicated primary with scripting enabled. Install PhpRedis or Predis only if you select Redis. After [configuring a dedicated Laravel connection](docs/architecture/redis.md), use the existing facade.
+
+```php
+$users = Bloom::driver('redis')->getOrCreate('users');
+$users->addMany([1, 2, 3]);
+$possible = $users->mightContain(2);
+```
+
+A missing scope may indicate data loss. Provision explicitly and reopen populated filters with filter() for normal reads. See [deployment](docs/deployment/environments.md) before using negatives to skip source lookups.
 
 ## Run locally
 

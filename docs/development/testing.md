@@ -115,3 +115,30 @@ php tests/Database/cost.php
 ```
 
 With the Laravel 12 consumer installed and its config cache cleared, php tests/Laravel/provision.php exercises a private SQLite migration batch. php tests/Laravel/server.php requires an isolated server DSN, its PDO extension and pdo_sqlite. The MySQL test terminates only its own disposable connection. No production connection is suitable.
+
+## Standard Redis integration
+
+Use an empty disposable loopback primary only. The failure suite creates a temporary ACL user and disconnects a test client. Supply BLOOM_REDIS_PORT and optionally BLOOM_REDIS_TEST_PASSWORD. Use PHP with PhpRedis 6.2 and pdo_sqlite, Python with xxhash and Predis 2.3. For example in a POSIX shell with a private server listening on 6380 run
+
+```sh
+mkdir -p .build/redis8
+composer --working-dir=.build/redis8 require 'predis/predis:2.3.*' --no-interaction --no-plugins --no-scripts
+export BLOOM_REDIS_AUTOLOAD="$PWD/.build/redis8/vendor/autoload.php"
+export BLOOM_REDIS_PORT=6380
+php tests/Redis/engine.php
+php tests/Redis/failures.php
+php tests/Redis/catalogue.php
+php tests/Redis/expiration.php
+php tests/Redis/resources.php
+php vendor/bin/phpunit tests/Redis/RedisStoreContractTest.php
+BLOOM_REDIS_CLIENT=phpredis php vendor/bin/phpunit tests/Redis/RedisStoreContractTest.php
+python -u tests/Redis/process.py
+php tests/Redis/accuracy.php
+python tests/Redis/reference.py
+php tests/Redis/cost.php
+php -d memory_limit=10M tests/Redis/limits.php
+php tests/Redis/laravel.php 12 predis
+php tests/Redis/laravel.php 12 phpredis
+```
+
+Prepare the corresponding Laravel consumer first for the last two commands. Substitute 10, 11 or 13 for the other consumers. Run tests/Redis/eviction.php only on a separate empty private server configured with 32 MiB maxmemory and volatile-ttl, with BLOOM_REDIS_EVICTION_TEST=private. It deliberately creates memory pressure. Never run these tests on a shared endpoint. See the Redis workflow for the Linux job.

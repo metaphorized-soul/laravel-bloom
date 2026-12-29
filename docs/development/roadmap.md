@@ -1,6 +1,6 @@
 # Roadmap
 
-BLOOM-001 through BLOOM-007 including BLOOM-002-R1 and BLOOM-006-R1 are implemented. Direct filters remain isolated. MemoryStore shares named generations within one scope. Laravel scopes own named stores. FileStore persists membership across cooperating processes.
+BLOOM-001 through BLOOM-008 including the BLOOM-007 revisions are implemented. Direct filters remain isolated. MemoryStore shares named generations within one scope. Laravel scopes own named stores. FileStore persists membership across cooperating processes.
 
 - BLOOM-001 Foundation and contracts
 - BLOOM-002 Mathematical sizing and hashing

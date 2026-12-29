@@ -6,7 +6,7 @@ Bind one driver per FilterStore. Fail explicitly on missing commands or connecti
 
 [MemoryStore](memory-driver.md) implements process-local storage, discovery and lifecycle. Each instance owns a separate registry. Its [replacement protocol](filter-lifecycle.md) rejects conflicting writes while readers use the old generation.
 
-Redis and RedisBloom remain planned.
+Native RedisBloom remains planned.
 
 ## [FileStore](filesystem-driver.md)
 
@@ -18,7 +18,7 @@ Use a stable separate lock file, shared for readers and exclusive for writers. S
 
 ## Redis bitmaps
 
-Use portable indexes and explicit bit order. Apply configured prefixes once. Co-locate metadata, generation and bitmap keys via a safe shared Redis Cluster hash tag. Preallocate known lengths and atomically verify key existence, length and active generation before GETBIT or SETBIT. Use bounded scripts and pipelined batches. Missing data after eviction cannot mean all zeros. No module required.
+[RedisStore](redis.md) keeps a bounded catalogue, generation metadata and checksummed binary pages in one scope hash. It validates required pages before a result and publishes each block with a single hash command. Ordinary Redis scripting is sufficient.
 
 ## Native RedisBloom
 

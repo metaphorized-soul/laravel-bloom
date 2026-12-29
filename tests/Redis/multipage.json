@@ -1,0 +1,10 @@
+[
+    "bloom:{2b7f9660509b3d933957d2a9c01d385080b97b17b8e5ca9344b2581a6c1292c2}:filters",
+    {
+        "m:diagnostic": "a5df3064ee6855a6deb25872fbb7bfd17ebaf8a0redis-v1:standard:typed-v1:xxh64-floyd-v1:subset-bound-v1:msb0-v1:4096|bd68cecac0c5ed09064c|diagnostic|322c02f285ea103b294da41f0826211f|5000|3f50624dd2f1a9fc|71894|10|8987|6f3c064cbc61c76825002fcbcae915c9|0",
+        "p:diagnostic:0": "7c266202fa6824a41dd0c7be66bcf5b5f637c7f8f3112e533478df9769444ccf",
+        "p:diagnostic:1": "611c8428d4b37a883105d54ba7aa15e348a768c4fe4fdc383b4cf2b7dcb27896",
+        "p:diagnostic:2": "616a3085a2c2a449bba4e662700c97170075f3ce2aefbe4f7f7d46c588aa2202",
+        "s:0": "e93199370605434b62ad4b075ed95146d1a59f77diagnostic"
+    }
+]

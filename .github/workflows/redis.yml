@@ -1,0 +1,78 @@
+name: Redis bitmaps
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  redis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+        server: ['7.2', '8.2']
+    services:
+      redis:
+        image: redis:${{ matrix.server }}
+        ports:
+          - 127.0.0.1:6379:6379
+        options: >-
+          --health-cmd="redis-cli ping" --health-interval=3s
+          --health-timeout=3s --health-retries=15
+    env:
+      BLOOM_REDIS_PORT: '6379'
+      BLOOM_REDIS_AUTOLOAD: ${{ github.workspace }}/.build/redis8/vendor/autoload.php
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: redis, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+      - run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          mkdir -p .build/redis8
+          composer --working-dir=.build/redis8 require 'predis/predis:2.3.*' --no-interaction --no-plugins --no-scripts
+          python -m pip install xxhash
+          python tests/Redis/reference.py
+          php tests/Redis/engine.php
+          php tests/Redis/failures.php
+          php tests/Redis/catalogue.php
+          php tests/Redis/expiration.php
+          php -d memory_limit=10M tests/Redis/limits.php
+          php vendor/bin/phpunit tests/Redis/RedisStoreContractTest.php
+          BLOOM_REDIS_CLIENT=phpredis php vendor/bin/phpunit tests/Redis/RedisStoreContractTest.php
+      - if: matrix.php == '8.4'
+        run: |
+          python -u tests/Redis/process.py
+          php tests/Redis/accuracy.php
+          php tests/Laravel/prepare.php 12
+          composer --working-dir=.build/consumer-12 install --no-dev --no-interaction --no-progress
+          php tests/Redis/laravel.php 12 predis
+          php tests/Redis/laravel.php 12 phpredis
+      - name: Private eviction server
+        if: matrix.php == '8.4'
+        timeout-minutes: 3
+        env:
+          BLOOM_REDIS_EVICTION_TEST: private
+        run: |
+          set -euo pipefail
+          BLOOM_REDIS_TEST_PASSWORD=$(openssl rand -hex 32)
+          export BLOOM_REDIS_TEST_PASSWORD
+          id=$(docker run -d --rm -p 127.0.0.1::6379 redis:${{ matrix.server }} redis-server --save "" --appendonly no --maxmemory 32mb --maxmemory-policy volatile-ttl --requirepass "$BLOOM_REDIS_TEST_PASSWORD")
+          trap 'docker rm -f "$id"' EXIT
+          endpoint=$(docker port "$id" 6379/tcp)
+          [[ "$endpoint" =~ ^127\.0\.0\.1:([0-9]+)$ ]]
+          export BLOOM_REDIS_PORT="${BASH_REMATCH[1]}"
+          for i in {1..30}; do
+            if docker exec -e REDISCLI_AUTH="$BLOOM_REDIS_TEST_PASSWORD" "$id" redis-cli ping | grep -qx PONG; then
+              timeout 60 php tests/Redis/eviction.php
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1

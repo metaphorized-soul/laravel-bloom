@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- BLOOM-008 adds optional standard Redis bitmap storage and reserves the redis implementation identifier. Rename any custom factory using that identifier before upgrading. Native RedisBloom remains planned.
+
 - BLOOM-007-R2 restores SQLite UTF-16LE and UTF-16BE reads for existing database-v1 metadata while retaining bounded transfers. No migration is needed.
 
 - BLOOM-007-R1 bounds SQLite binary and metadata transfers and cleans up failed transaction starts. Existing database-v1 schemas remain supported.

@@ -6,6 +6,15 @@ return [
     // Select a configured store by name, not an implementation class.
     'default' => env('BLOOM_DRIVER', 'memory'),
     'drivers' => [
+        'redis' => [
+            'driver' => 'redis',
+            'connection' => 'default',
+            'namespace' => 'default',
+            'prefix' => 'bloom',
+            'max_filter_bytes' => 2097152,
+            'max_filters' => 128,
+            'batch_size' => 128,
+        ],
         'database' => [
             'driver' => 'database',
             'connection' => null,
