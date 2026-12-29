@@ -3,8 +3,11 @@
 declare(strict_types=1);
 
 use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
+use SunnyNath\Bloom\Core\Algorithms\StandardBloomFilter;
 use SunnyNath\Bloom\Core\Encoding\TypedValueEncoder;
+use SunnyNath\Bloom\Core\Enums\Insertion;
 use SunnyNath\Bloom\Core\Hashing\IndexedHashGenerator;
+use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 
 spl_autoload_register(static function (string $class): void {
@@ -18,5 +21,9 @@ $shape = FilterSizer::calculate(new FilterOptions);
 $positions = (new IndexedHashGenerator)->indexes((new TypedValueEncoder)->encode(1), $shape);
 if (count($positions) !== $shape->hashCount) {
     throw new RuntimeException('Incomplete index sequence.');
+}
+$filter = StandardBloomFilter::create(new FilterName('demo'));
+if ($filter->add('demo@example.org') !== Insertion::Changed || ! $filter->mightContain('demo@example.org')) {
+    throw new RuntimeException('Local membership failed.');
 }
 echo "Standalone OK\n";

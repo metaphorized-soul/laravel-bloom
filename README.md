@@ -1,40 +1,33 @@
 # Laravel Bloom
 
-Sunny Nath’s unpublished Composer library `sunnynath/laravel-bloom` targets fast probabilistic membership checks in standalone PHP and Laravel. BLOOM-001 provides contracts, validated immutable options, names, metadata, capability flags and result semantics. BLOOM-002 adds [sizing](docs/architecture/sizing.md), [typed encoding](docs/architecture/value-encoding.md) and [index generation](docs/architecture/hashing.md) on 64-bit PHP with xxh64. R1 pairs `xxh64-floyd-v1` with `subset-bound-v1` for portable targets from 1e-9 inclusive to 1 exclusive, subject to the bit limit. There is no working filter or Laravel provider yet.
+`sunnynath/laravel-bloom` is Sunny Nath’s unpublished PHP library for probabilistic membership checks. BLOOM-003 provides an instance-local [standard Bloom filter](docs/architecture/standard-bloom-filter.md) backed by a [packed bitset](docs/architecture/bitset.md). Named stores, persistence, Redis and Laravel integration are planned.
 
-Use cases include screening expensive lookups and identifying possible duplicates for verification. Positives can be false positives. A negative applies only to a healthy, populated filter and says nothing about missing updates to your database. Unknown membership throws on boolean conversion. Read the [correctness rules](docs/architecture/correctness.md) before designing a workflow.
+## Run locally
 
-## Local development
-
-From this source directory with Composer 2 and PHP 8.2–8.5, run:
-
-```sh
-composer install
-composer check
-```
-
-Standalone code available today:
+Use Composer 2 and 64-bit PHP 8.2–8.5 with built-in xxh64. From the source directory run `composer install` and `composer check`. Save this example in the project root or run it from there.
 
 ```php
 <?php
 declare(strict_types=1);
 
-require 'vendor/autoload.php';
-
+use SunnyNath\Bloom\Core\Algorithms\StandardBloomFilter;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 
-use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
-use SunnyNath\Bloom\Core\Encoding\TypedValueEncoder;
-use SunnyNath\Bloom\Core\Hashing\IndexedHashGenerator;
+require 'vendor/autoload.php';
 
-$name = new FilterName('users');
-$options = new FilterOptions(['capacity' => 100000, 'error_rate' => 0.001]);
-$shape = FilterSizer::calculate($options);
-$bytes = (new TypedValueEncoder())->encode('demo@example.org');
-$positions = (new IndexedHashGenerator())->indexes($bytes, $shape);
+$filter = StandardBloomFilter::create(
+    new FilterName('users'),
+    new FilterOptions(['capacity' => 100000, 'error_rate' => 0.001]),
+);
+$filter->add('demo@example.org');
+var_dump($filter->mightContain('demo@example.org')); // true
+$filter->addMany([1, '1', 'another@example.org']);
+echo $filter->statistics()->occupiedBitCount, PHP_EOL;
 ```
 
-The [core](docs/architecture/overview.md) separates membership from backend lifecycle. Planned drivers include memory, files, SQL, Redis bitmaps and native RedisBloom. Laravel will add discovery, named filters, configuration and a facade over the same [API](docs/architecture/public-api.md).
+Each create call starts empty, even with the same name. Use the filter to screen expensive lookups or flag possible duplicates for verification. A positive can be false. A negative applies only to an intact, correctly populated filter. Keep authoritative checks for business decisions. See [correctness](docs/architecture/correctness.md).
 
-See [testing](docs/development/testing.md), [contributing](CONTRIBUTING.md), [roadmap](docs/development/roadmap.md) and the [MIT licence](LICENSE).
+The standalone engine accepts integers and binary strings. Portable targets start at 1e-9 and must be below 1, subject to [sizing limits](docs/architecture/sizing.md) and an 8 MiB default payload budget. Capacity is a sizing input. Extra writes continue and can increase the [conditional error rate](docs/architecture/occupancy.md).
+
+See [architecture](docs/architecture/overview.md), [API](docs/architecture/public-api.md), [testing](docs/development/testing.md), [contributing](CONTRIBUTING.md), [roadmap](docs/development/roadmap.md) and [MIT licence](LICENSE).

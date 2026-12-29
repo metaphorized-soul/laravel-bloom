@@ -2,9 +2,15 @@
 
 Use composer validate --strict, composer test (or composer test:unit), composer analyse and composer format:check. composer check runs the read-only suite. composer format applies Pint. Check installed PHP extensions with composer check-platform-reqs. CI resolves dependencies on Linux PHP 8.2–8.5 and Windows 8.4. Run GitHub Actions separately from local checks.
 
-composer check also runs php -n tests/standalone.php with a source-only autoloader. It exercises sizing, encoding and indexing without Composer dependencies. PHPUnit reads [frozen vectors](../architecture/test-vectors.md) directly, including in CI. Python is optional for independent review.
+composer check also runs php -n tests/standalone.php with a source-only autoloader. It exercises sizing, encoding, indexing and real standalone membership without Composer dependencies. PHPUnit reads [frozen vectors](../architecture/test-vectors.md) directly, including in CI. Python is optional for independent review.
 
 Run php -n tests/Diagnostics/study.php baseline, study or bench separately for R1 comparisons. The full study runs 400 trials with 20,000 probes each and may take several minutes. Keep these diagnostics outside CI. See [fixture verification](../architecture/test-vectors.md) for independent checks.
+
+## BLOOM-003 diagnostics
+
+Run php -n tests/Diagnostics/accuracy.php to recheck all inserted values and 200000 disjoint probes per capacity against the four R1 counts. Run php -n tests/Diagnostics/packed.php for three-trial medians. Columns are capacity, bits, expected bytes, actual bytes, build ms, live byte delta, insertion peak delta, inserts/s, present/s, unseen/s, batch inserts/s, 10000 sets in ms, checked count read in ns and snapshot copy bytes. The final line times 100 long strings.
+
+In the optional Python xxhash environment run python tests/reference_binary.py to check binary-v1.json. Its --write flag regenerates only the new binary vectors. Python combines the R1 subset model with integer masks, big-endian output and exact combinations. PHPUnit directly checks these fixtures on every CI runtime.
 
 ## Future contract suite
 

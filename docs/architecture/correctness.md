@@ -1,5 +1,7 @@
 # Membership guarantees
 
+The local [standard filter](standard-bloom-filter.md) starts empty. Only successful additions set bits. Every acknowledged value remains possibly present while the same instance is intact. Capacity is soft. Additional writes continue without resizing, clearing or dropping values. Saturation makes every valid lookup positive and every further insertion unchanged. See [occupancy](occupancy.md) for how to interpret the metrics.
+
 A reachable backend may lack the requested filter. Existing metadata may identify an incomplete, stale or corrupt generation. Validate readiness and integrity before consulting bits. Track source synchronisation independently by checkpoint. A healthy generation can lag the database.
 
 Filter.check returns Membership. DefinitelyAbsent excludes the encoded value from a healthy, correctly populated filter only. PossiblyPresent means all required positions match, including collisions from other inputs. Unknown covers indeterminate reads. Missing, damaged or unavailable state must yield Unknown or an explicit exception. Both boolean APIs use Membership::mightContain(), mapping absent to false, possible to true and throwing MembershipUnknown for Unknown. Consult authoritative data on uncertainty.
