@@ -6,6 +6,16 @@ return [
     // Select a configured store by name, not an implementation class.
     'default' => env('BLOOM_DRIVER', 'memory'),
     'drivers' => [
+        'database' => [
+            'driver' => 'database',
+            'connection' => null,
+            'namespace' => 'default',
+            'table_prefix' => 'bloom_',
+            'max_filter_bytes' => 8388608,
+            'max_filters' => 1024,
+            'batch_size' => 512,
+            'transaction_attempts' => 3,
+        ],
         'file' => [
             'driver' => 'file',
             'path' => storage_path('app/private/bloom'),

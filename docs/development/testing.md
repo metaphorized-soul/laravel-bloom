@@ -60,3 +60,58 @@ The cost script counts bytes requested via fread and fwrite. Lock100 includes op
 Run python tests/reference_pages.py and python tests/file_process.py from the project root. The latter runs independent processes with real kills at test-only barriers plus separate fault returns and exceptions. Never use optimized Python mode because assertions check observed results. Reopen checks compare every selected byte against the direct filter. Run php -n -d memory_limit=16M tests/File/memory.php and repeat with 32M, 64M and -1. Each invocation creates an isolated scope and deletes its filter.
 
 After preparing the Laravel 12 consumer, run php tests/File/cost.php while that disposable application is idle. Five trials use fresh scopes. The facade trial reuses the resolved manager, scoped drops scoped bindings before measurement. recover leaves a truncated pending file before reopening. Counters cover only the PHP file driver. Full scans count complete payload equivalents in pages. Reproduce baseline using this diagnostic with the previous BLOOM-006 source and matching consumer. The baseline verify row uses the old full open.
+
+## BLOOM-007
+
+Run composer test with pdo_sqlite. From the repository root use the following commands with PHP CLI and Python 3. The process suite requires child processes and the reference requires Python xxhash. Use a fresh alphanumeric label in place of run123 for each three-stage comparison.
+
+```sh
+php tests/Database/engine.php
+python tests/database_process.py
+php tests/Database/accuracy.php creator run123
+php tests/Database/accuracy.php opened run123
+php tests/Database/accuracy.php rebuilt run123
+python tests/Database/reference.py run123
+php tests/Database/cost.php
+```
+
+The first two use real SQLite files by default. To test a server set BLOOM_TEST_DSN, BLOOM_TEST_USER and BLOOM_TEST_PASSWORD only for those two commands. Use an isolated empty disposable database exclusively. Tests create random table prefixes and intentionally alter test storage engines on MySQL and MariaDB. Destroy the disposable instance afterwards. See .github/workflows/database.yml for service setup. Do not use production credentials.
+
+The process harness uses test-only PDO instrumentation, file barriers, timeouts, independent readers and writers, real process kills, and explicit exceptions before and after commit. The benchmark records five samples per operation and 25 per lookup path. SQL and BLOB counters refer only to database statements. A zero in another driver’s SQL column says nothing about physical I/O. Diagnostic databases and filesystem images remain in ignored .build for review. See the [installation guide](../architecture/database.md) and the existing Laravel consumer commands above.
+
+## BLOOM-007-R2
+
+Run these from the project root. The first command uses Python 3.10+ and its standard library alone. It checks the original and corrected projections against vectors.json without requiring a database server or any previous run. The PHP scripts require Composer autoload and pdo_sqlite.
+
+```sh
+python tests/Database/encoding.py
+php tests/Database/encoding.php
+php -d memory_limit=12M tests/Database/bounded.php UTF-8
+php -d memory_limit=12M tests/Database/bounded.php UTF-16le
+php -d memory_limit=12M tests/Database/bounded.php UTF-16be
+```
+
+The PHP encoding test creates files under .build, checks the persisted encoding, imports unmodified database-v1 vectors, reopens them and compares mutations and multi-page images to StandardBloomFilter. The operation samples count SQL statements excluding transaction control and count logical pages. Timings from a single run are diagnostic.
+
+## BLOOM-007-R1
+
+Use php -d memory_limit=12M tests/Database/bounded.php for the SQLite malformed-value subprocess. Run python tests/Database/reference.py with Python xxhash to verify vectors.json without a PHP run. Add a run label to check the original full accuracy images too. The engine command includes retries.php. Process tests include four synchronized writers on one name, different names and separate prefixes. The cost command uses the same disposable DSN environment as the server tests when set. Unset those variables for memory, file and SQLite comparisons.
+
+On a machine with Docker and pdo_pgsql, use this isolated PostgreSQL example from the repository root in Bash. Use a fresh shell and wait for readiness before running tests.
+
+```bash
+set -eu
+export BLOOM_TEST_USER=bloom_ci BLOOM_TEST_PASSWORD="$(openssl rand -hex 24)"
+export BLOOM_TEST_DSN='pgsql:host=127.0.0.1;port=55432;dbname=bloom_ci'
+id=$(docker run -d --rm -p 127.0.0.1:55432:5432 -e POSTGRES_USER=bloom_ci -e POSTGRES_DB=bloom_ci -e POSTGRES_PASSWORD="$BLOOM_TEST_PASSWORD" postgres:16)
+trap 'docker stop "$id"' EXIT
+for i in {1..60}; do
+  docker exec "$id" pg_isready -h 127.0.0.1 -U bloom_ci -d bloom_ci && break
+  sleep 1
+done
+php tests/Database/engine.php
+python3 -u tests/database_process.py
+php tests/Database/cost.php
+```
+
+With the Laravel 12 consumer installed and its config cache cleared, php tests/Laravel/provision.php exercises a private SQLite migration batch. php tests/Laravel/server.php requires an isolated server DSN, its PDO extension and pdo_sqlite. The MySQL test terminates only its own disposable connection. No production connection is suitable.

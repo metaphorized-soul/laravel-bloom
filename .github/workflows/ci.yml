@@ -4,6 +4,7 @@ permissions:
   contents: read
 jobs:
   check:
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -19,6 +20,7 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           coverage: none
+          extensions: pdo_sqlite
           tools: composer:v2
       - run: composer update --prefer-dist --no-interaction --no-progress
       - run: composer check-platform-reqs
@@ -31,3 +33,10 @@ jobs:
       - run: python tests/file_paths.py
       - run: php -n -d memory_limit=16M tests/File/memory.php
       - run: python tests/file_process.py
+      - run: php -d memory_limit=12M tests/Database/bounded.php
+      - run: php -d memory_limit=12M tests/Database/bounded.php UTF-16le
+      - run: php -d memory_limit=12M tests/Database/bounded.php UTF-16be
+      - run: python tests/Database/encoding.py
+      - run: php tests/Database/encoding.php
+      - run: php tests/Database/engine.php
+      - run: python tests/database_process.py

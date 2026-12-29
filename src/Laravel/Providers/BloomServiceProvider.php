@@ -64,6 +64,7 @@ final class BloomServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->publishes([__DIR__.'/../../../database/migrations/2026_01_01_000000_create_bloom_tables.php' => $this->app->databasePath('migrations/2026_01_01_000000_create_bloom_tables.php')], 'bloom-migrations');
         $this->publishes([self::CONFIG => $this->app->configPath('bloom.php')], 'bloom-config');
     }
 }

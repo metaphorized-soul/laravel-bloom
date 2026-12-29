@@ -10,7 +10,7 @@ SunnyNath\Bloom\Core owns contracts, enums, exceptions and value objects. PHP al
 
 Integration and planned backends
 
-- Future Drivers/{Database,Redis} will supply storage and generation coordination. Drivers/RedisBloom supplies its own Filter. Third parties inject a FilterStore scoped to a backend and tenant. No global registry.
+- Drivers/Database supplies PDO persistence. Future Drivers/Redis will supply storage and generation coordination. Drivers/RedisBloom supplies its own Filter. Third parties inject a FilterStore scoped to a backend and tenant. No global registry.
 - [Laravel](laravel-integration.md) registers a scoped manager and default store with application-wide factory registration. See [scope boundaries](laravel-lifecycle.md).
 - Health probes will report reachability separately from generation readiness and source checkpoints. Keep probes outside the membership interface.
 - tests/{Contract,Integration,Feature,Support} and benchmarks/ arrive with runnable consumers. See the [testing plan](../development/testing.md).

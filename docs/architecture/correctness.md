@@ -15,3 +15,5 @@ addMany and checkMany return zero-based lists of the corresponding outcomes in i
 Never rely solely on filters for database uniqueness, payments, transaction idempotency, access control, authentication, ticket redemption, security or irreversible decisions.
 
 For [file storage](filesystem-driver.md) the manifest selects one committed generation. A coordinated write advances revision. A concurrent successful writer prevents a rebuild from committing its older snapshot. Check current identity and every consulted page under the lock. Never substitute a negative on storage exceptions. A failed acknowledgement can be ambiguous. See [recovery](filesystem-recovery.md).
+
+Bloom commits are separate from source transactions. See [reconciliation](../deployment/environments.md) before trusting persistent membership.

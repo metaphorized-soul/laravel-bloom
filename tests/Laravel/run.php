@@ -82,6 +82,16 @@ CONFIG;
         runCommand(__DIR__.'/file.php', $phase);
     }
     runCommand('artisan', 'config:clear');
+    $dbfile = getcwd().'/storage/db'.bin2hex(random_bytes(6)).'.sqlite';
+    touch($dbfile);
+    $config = ['default' => 'database', 'drivers' => ['database' => ['connection' => 'primary', 'table_prefix' => 'db7_'], 'other' => ['driver' => 'database', 'connection' => 'other', 'namespace' => 'default', 'table_prefix' => 'db7_']]];
+    file_put_contents($file, '<?php return '.var_export($config, true).';');
+    runCommand('artisan', 'vendor:publish', '--tag=bloom-migrations');
+    runCommand('artisan', 'config:cache');
+    foreach (['A', 'B'] as $phase) {
+        runCommand(__DIR__.'/database.php', $phase, $dbfile);
+    }
+    runCommand('artisan', 'config:clear');
 } finally {
     if ($original !== null) {
         file_put_contents($file, $original);

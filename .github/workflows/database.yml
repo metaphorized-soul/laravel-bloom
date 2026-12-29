@@ -1,0 +1,56 @@
+name: Transactional storage
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  server:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: mysql:8.4
+            dsn: "mysql:host=127.0.0.1;port=3306;dbname=bloom_ci"
+            health: "mysqladmin ping -h 127.0.0.1"
+          - image: mariadb:11.4
+            dsn: "mysql:host=127.0.0.1;port=3306;dbname=bloom_ci"
+            health: "healthcheck.sh --connect --innodb_initialized"
+          - image: postgres:16
+            dsn: "pgsql:host=127.0.0.1;port=5432;dbname=bloom_ci"
+            health: "pg_isready -h 127.0.0.1 -U bloom_ci -d bloom_ci"
+    services:
+      database:
+        image: ${{ matrix.image }}
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+          MYSQL_DATABASE: bloom_ci
+          MYSQL_USER: bloom_ci
+          MYSQL_PASSWORD: ${{ github.run_id }}
+          POSTGRES_USER: bloom_ci
+          POSTGRES_DB: bloom_ci
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+        ports:
+          - 127.0.0.1:3306:3306
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd="${{ matrix.health }}"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      BLOOM_TEST_DSN: ${{ matrix.dsn }}
+      BLOOM_TEST_USER: bloom_ci
+      BLOOM_TEST_PASSWORD: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, pdo_pgsql
+          coverage: none
+          tools: composer:v2
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: php tests/Database/engine.php
+      - run: python3 -u tests/database_process.py

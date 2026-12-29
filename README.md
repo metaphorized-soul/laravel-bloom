@@ -1,6 +1,8 @@
 # Laravel Bloom
 
-`sunnynath/laravel-bloom` is Sunny Nath’s unpublished PHP library for probabilistic membership checks. BLOOM-003 provides an instance-local [standard Bloom filter](docs/architecture/standard-bloom-filter.md) backed by a [packed bitset](docs/architecture/bitset.md). BLOOM-004 adds a [named memory store](docs/architecture/memory-driver.md). BLOOM-005 adds [optional Laravel integration and installation](docs/architecture/laravel-integration.md). BLOOM-006 adds [persistent filesystem storage](docs/architecture/filesystem-driver.md) for cooperating PHP processes on reliable local volumes. See [deployment requirements](docs/deployment/shared-hosting.md). Redis remains planned.
+Sunny Nath’s `sunnynath/laravel-bloom` is an unpublished general-purpose PHP Bloom filter package with [optional Laravel integration](docs/architecture/laravel-integration.md). Use a [standalone filter](docs/architecture/standard-bloom-filter.md) or choose interchangeable [memory](docs/architecture/memory-driver.md), [filesystem](docs/architecture/filesystem-driver.md) and [transactional database](docs/architecture/database.md) drivers. Redis and RedisBloom are planned.
+
+Keep persistent filters synchronised with the authoritative data source. Bloom transactions commit separately from application records. See [deployment and reconciliation](docs/deployment/environments.md).
 
 ```php
 use SunnyNath\Bloom\Laravel\Facades\Bloom;

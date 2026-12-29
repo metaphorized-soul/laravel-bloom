@@ -6,8 +6,12 @@ namespace SunnyNath\Bloom\Laravel;
 
 use Closure;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\DatabaseManager;
 use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
+use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
+use SunnyNath\Bloom\Drivers\Database\DatabaseStore;
+use SunnyNath\Bloom\Drivers\Database\DatabaseStoreOptions;
 use SunnyNath\Bloom\Drivers\File\FileStore;
 use SunnyNath\Bloom\Drivers\File\FileStoreOptions;
 use SunnyNath\Bloom\Drivers\Memory\MemoryStore;
@@ -21,7 +25,7 @@ final class DriverRegistry
     public function extend(mixed $implementation, Closure $factory): void
     {
         $type = Configuration::identifier($implementation);
-        if (in_array($type, ['memory', 'file'], true) || isset($this->factories[$type])) {
+        if (in_array($type, ['memory', 'file', 'database'], true) || isset($this->factories[$type])) {
             throw new InvalidConfiguration('Bloom implementation already registered.');
         }
         $this->factories[$type] = $factory;
@@ -32,6 +36,32 @@ final class DriverRegistry
     {
         $type = Configuration::identifier($config['driver'] ?? null);
         unset($config['driver']);
+        if ($type === 'database') {
+            $defaults = ['connection' => null, 'namespace' => null, 'table_prefix' => 'bloom_', 'max_filter_bytes' => 8388608, 'max_filters' => 1024, 'batch_size' => 512, 'transaction_attempts' => 3];
+            if (array_diff_key($config, $defaults) !== []) {
+                throw new InvalidConfiguration('Unknown database setting.');
+            }
+            $s = $config + $defaults;
+            $name = $s['connection'];
+            if ($name !== null && (! is_string($name) || trim($name) === '' || str_contains($name, '::'))) {
+                throw new InvalidConfiguration('Invalid database connection name.');
+            }
+            $options = new DatabaseStoreOptions($s['namespace'], $s['table_prefix'], $s['max_filter_bytes'], $s['max_filters'], $s['batch_size'], $s['transaction_attempts']);
+            if (! extension_loaded('pdo')) {
+                throw new InvalidConfiguration('Database storage requires PDO.');
+            }
+            try {
+                $db = $app->make('db');
+                if (! $db instanceof DatabaseManager) {
+                    throw new StorageFailure('Database manager unavailable.');
+                }
+                $pdo = $db->connection($name)->getPdo();
+            } catch (\Throwable $e) {
+                throw new StorageFailure('Bloom write connection unavailable.', 0, $e);
+            }
+
+            return new DatabaseStore($pdo, $options);
+        }
         if ($type === 'file') {
             $defaults = ['path' => null, 'namespace' => null, 'tenant' => null, 'max_filter_bytes' => 8388608, 'lock_timeout_ms' => 5000, 'batch_size' => 1024, 'max_filters' => 1024];
             if (array_diff_key($config, $defaults) !== []) {

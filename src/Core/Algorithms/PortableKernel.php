@@ -29,7 +29,7 @@ final readonly class PortableKernel
     }
 
     /** @return list<int> */
-    private function positions(mixed $value): array
+    public function positions(mixed $value): array
     {
         return $this->generator->indexes($this->encoder->encode($value), $this->dimensions);
     }

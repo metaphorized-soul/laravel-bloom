@@ -104,7 +104,7 @@ foreach ([1000, 100000, 1000000] as $n) {
         foreach (array_keys($samples[0]) as $i) {
             $col = array_column($samples, $i);
             sort($col);
-            echo ' '.round($col[2],3);
+            echo ' '.round($col[2], 3);
         }
         echo PHP_EOL;
     }

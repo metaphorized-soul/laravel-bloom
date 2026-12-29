@@ -6,7 +6,7 @@ Bind one driver per FilterStore. Fail explicitly on missing commands or connecti
 
 [MemoryStore](memory-driver.md) implements process-local storage, discovery and lifecycle. Each instance owns a separate registry. Its [replacement protocol](filter-lifecycle.md) rejects conflicting writes while readers use the old generation.
 
-Database, Redis and RedisBloom remain planned.
+Redis and RedisBloom remain planned.
 
 ## [FileStore](filesystem-driver.md)
 
@@ -14,7 +14,7 @@ Use a stable separate lock file, shared for readers and exclusive for writers. S
 
 ## Database
 
-Store binary chunks keyed by scope, generation and chunk number. Group touched bits by chunk and update only affected rows within a transaction. Lock rows in consistent order or use versioned compare-and-swap with bounded retries. Test MySQL and MariaDB transactional BLOB rows, PostgreSQL bytea row locks and SQLite BLOB writes with serialized writers and busy handling. Protect creation with unique constraints and verify the active generation before commit.
+[DatabaseStore](database.md) coordinates writers through a locked schema marker and binds checksummed binary pages to the current generation. See [transactions](database-transactions.md).
 
 ## Redis bitmaps
 

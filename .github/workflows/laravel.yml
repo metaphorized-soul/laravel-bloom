@@ -27,6 +27,7 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           coverage: none
+          extensions: pdo_sqlite
           tools: composer:v2
       - run: composer validate --strict
       - run: php tests/Laravel/prepare.php ${{ matrix.laravel }}
@@ -38,6 +39,7 @@ jobs:
         run: |
           composer install --no-interaction --no-progress
           composer analyse:laravel
+          php tests/Laravel/provision.php
 
   standalone:
     runs-on: ubuntu-latest

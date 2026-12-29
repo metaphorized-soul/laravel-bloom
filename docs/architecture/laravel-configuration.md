@@ -40,4 +40,6 @@ The secondary store gets its own filter with capacity 1000 and the declared 0.00
 
 ## Filesystem
 
-The optional file entry uses storage_path('app/private/bloom') with namespace default and no tenant. BLOOM_DRIVER=file selects it when present. A nonempty partial drivers.file inherits matching shipped defaults. An explicit drivers map still replaces the whole map. Other file-backed names must specify driver, absolute path and namespace. Matching physical scopes share state. See [limits and configuration](filesystem-driver.md). The file and memory implementation names are reserved.
+The optional file entry uses storage_path('app/private/bloom') with namespace default and no tenant. BLOOM_DRIVER=file selects it when present. A nonempty partial drivers.file inherits matching shipped defaults. An explicit drivers map still replaces the whole map. Other file-backed names must specify driver, absolute path and namespace. Matching physical scopes share state. See [limits and configuration](filesystem-driver.md). The file, database and memory implementation names are reserved.
+
+See [database settings and provisioning](database.md) before selecting BLOOM_DRIVER=database.

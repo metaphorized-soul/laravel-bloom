@@ -57,3 +57,5 @@ Bloom::driver('memory')->open('users');
 [FileStore](filesystem-driver.md) accepts FileStoreOptions and implements FilterStore, FilterDiscovery, ClearFilter, DeleteFilter and RebuildFilter. FileFilter implements Filter with statistics. FileStore::FORMAT identifies the container. LockTimeout, UnsupportedStorageFormat and CorruptFilter extend StorageFailure. Use [explicit lifecycle coordination](filesystem-locking.md).
 
 FileStore::verify(FilterName): void checks all selected pages in one shared lock. Opening, exists and getOrCreate perform structural checks. See [file verification](filesystem-driver.md#explicit-integrity-check).
+
+DatabaseStore implements named storage, discovery, clear, delete and rebuild. DatabaseStore::verify(FilterName) performs a full scan.
