@@ -1,0 +1,10 @@
+/vendor/
+/.build/
+/.cache/
+/composer.lock
+/.env*
+/.idea/
+/.vscode/
+/coverage/
+/phpunit.xml
+/phpstan.neon
