@@ -1,0 +1,11 @@
+# Deploying on shared hosting
+
+For Hostinger or another provider, verify your actual plan and mount. No specific provider has been certified. Use 64-bit PHP 8.2+ with xxh64, SHA-256, random_bytes, flock, fflush, fsync, seekable local files and atomic rename. Production requires no subprocesses, daemon, queue, database or Redis. Verify open_basedir, ACLs, inode and byte quotas, memory_limit, request timeout and concurrent workers. Test cross-request visibility and contention on the intended volume before use.
+
+Choose a dedicated application-owned absolute directory outside public_html or the document root. Use a stable Linux path such as /home/account/private/bloom or a Windows drive path such as C:/private/bloom. UNC paths, relative paths, wrappers and dot components are unsupported. Use short Windows paths and exclude scanners that prevent reliable replacement. All handles must close before replacement. A mapped drive may still be remote. Verify it operationally.
+
+Protect ancestors and the complete tree from other writers. Restrict Linux directories to 0700 and files to 0600 with a restrictive umask. The driver requests these modes on POSIX. Use private Windows ACLs. Do not use symlinks, junctions, bind mounts or redirection inside the tree. The driver checks link status, resolved directory paths and reported link counts. PHP cannot reliably identify all reparse points or protect against hostile concurrent path swaps. A trusted private tree is required.
+
+Budget one stable lock per scope and two files plus one directory per active name. Allow two payload copies per bank, two banks during rebuild, two manifests and directory overhead. Abandoned scratch can remain until subsequent publication. Provision slack for staging and concurrent scopes. Never rely solely on free space estimates. Full error handling is still necessary.
+
+Use this backend for moderate local workloads that can batch writes and reuse open handles. Many independent workers sharing a busy scope may queue behind writes or full verification. For sustained write contention, cross-host access or stronger durability consider a transactional database or a suitable managed service. Neither database nor Redis drivers are included. See [recovery and backup](../architecture/filesystem-recovery.md).

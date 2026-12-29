@@ -9,9 +9,7 @@ use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Encoding\TypedValueEncoder;
 use SunnyNath\Bloom\Core\Enums\Insertion;
 use SunnyNath\Bloom\Core\Enums\Membership;
-use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
-use SunnyNath\Bloom\Core\Hashing\IndexedHashGenerator;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
 use SunnyNath\Bloom\Core\ValueObjects\FilterDimensions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
@@ -23,18 +21,12 @@ final readonly class StandardBloomFilter implements Filter
 {
     private FilterInfo $info;
 
-    private TypedValueEncoder $encoder;
-
-    private IndexedHashGenerator $generator;
+    private PortableKernel $kernel;
 
     private function __construct(FilterName $name, private FilterDimensions $dimensions, private BitStorage $storage)
     {
-        if ($storage->bitCount() !== $dimensions->bitCount) {
-            throw new InvalidConfiguration('Storage length must match the usable bit count.');
-        }
         $this->info = new FilterInfo($name, $dimensions->options);
-        $this->encoder = new TypedValueEncoder;
-        $this->generator = new IndexedHashGenerator;
+        $this->kernel = new PortableKernel($dimensions, $storage);
     }
 
     private function __clone() {}
@@ -46,20 +38,14 @@ final readonly class StandardBloomFilter implements Filter
         return new self($name, $dimensions, BinaryBitSet::create($dimensions->bitCount, $maxBytes));
     }
 
-    /** @return list<int> */
-    private function positions(mixed $value): array
-    {
-        return $this->generator->indexes($this->encoder->encode($value), $this->dimensions);
-    }
-
     public function add(mixed $value): Insertion
     {
-        return $this->storage->setMany($this->positions($value)) ? Insertion::Changed : Insertion::Unchanged;
+        return $this->kernel->add($value);
     }
 
     public function check(mixed $value): Membership
     {
-        return $this->storage->testAll($this->positions($value)) ? Membership::PossiblyPresent : Membership::DefinitelyAbsent;
+        return $this->kernel->check($value);
     }
 
     public function mightContain(mixed $value): bool
@@ -104,7 +90,7 @@ final readonly class StandardBloomFilter implements Filter
 
     public function statistics(): FilterStatistics
     {
-        return new FilterStatistics($this->dimensions, $this->storage->occupiedBitCount(), $this->encoder->id());
+        return new FilterStatistics($this->dimensions, $this->storage->occupiedBitCount(), (new TypedValueEncoder)->id());
     }
 
     public function snapshot(): string

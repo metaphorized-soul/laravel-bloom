@@ -6,9 +6,9 @@ Bind one driver per FilterStore. Fail explicitly on missing commands or connecti
 
 [MemoryStore](memory-driver.md) implements process-local storage, discovery and lifecycle. Each instance owns a separate registry. Its [replacement protocol](filter-lifecycle.md) rejects conflicting writes while readers use the old generation.
 
-The remaining drivers are planned.
+Database, Redis and RedisBloom remain planned.
 
-## Files
+## [FileStore](filesystem-driver.md)
 
 Use a stable separate lock file, shared for readers and exclusive for writers. Stream bounded binary chunks and verify lengths and checksums. Flush complete temporary generations on the same volume before publishing via atomic replacement. Coordinate open handles on Windows, test rename and durability on Linux and reject filesystems lacking reliable locks or atomic publication. On restart verify the committed generation before reclaiming abandoned files. Require only local PHP and suitable storage on shared hosts.
 

@@ -67,6 +67,21 @@ CONFIG;
         }
     }
     runCommand(__DIR__.'/verify.php', 'partial');
+    $scope = bin2hex(random_bytes(8));
+    $path = getcwd().'/storage/bloom';
+    $shared = ['driver' => 'file', 'path' => $path, 'namespace' => $scope];
+    $settings = ['default' => 'file', 'drivers' => [
+        'file' => ['path' => $path, 'namespace' => $scope],
+        'memory' => ['driver' => 'memory'],
+        'shared' => $shared,
+        'isolated' => array_merge($shared, ['tenant' => 'other']),
+    ]];
+    file_put_contents($file, '<?php return '.var_export($settings, true).';');
+    runCommand('artisan', 'config:cache');
+    foreach (['A', 'B', 'C'] as $phase) {
+        runCommand(__DIR__.'/file.php', $phase);
+    }
+    runCommand('artisan', 'config:clear');
 } finally {
     if ($original !== null) {
         file_put_contents($file, $original);

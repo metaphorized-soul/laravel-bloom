@@ -27,17 +27,19 @@ final class BloomServiceProvider extends ServiceProvider
             if (! is_array($overrides)) {
                 throw new InvalidConfiguration('bloom must be an array.');
             }
-            /** @var array{default:mixed,defaults:array<string,int|float>,drivers:array{memory:array<string,int|string>},filters:array{}} $base */
+            /** @var array{default:mixed,defaults:array<string,int|float>,drivers:array<string,array<string,int|string|null>>,filters:array{}} $base */
             $base = require self::CONFIG;
             $merged = $overrides + $base;
             if (is_array($merged['defaults'])) {
                 $merged['defaults'] += $base['defaults'];
             }
-            // Explicit driver maps replace the list. Only the built-in memory entry inherits its fields.
-            if (is_array($merged['drivers']) && is_array($merged['drivers']['memory'] ?? null)) {
-                $memory = $merged['drivers']['memory'];
-                if ($memory !== [] && ($memory['driver'] ?? 'memory') === 'memory') {
-                    $merged['drivers']['memory'] += $base['drivers']['memory'];
+            // Explicit maps replace the list. Only nonempty matching entries inherit fields.
+            if (is_array($merged['drivers'])) {
+                foreach ($base['drivers'] as $key => $defaults) {
+                    $entry = $merged['drivers'][$key] ?? null;
+                    if (is_array($entry) && $entry !== [] && ($entry['driver'] ?? $key) === $key) {
+                        $merged['drivers'][$key] = $entry + $defaults;
+                    }
                 }
             }
             $config->set('bloom', $merged);

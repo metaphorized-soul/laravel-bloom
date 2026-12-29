@@ -1,0 +1,226 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SunnyNath\Bloom\Drivers\File;
+
+use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
+use SunnyNath\Bloom\Core\Algorithms\PortableKernel;
+use SunnyNath\Bloom\Core\Contracts\ClearFilter;
+use SunnyNath\Bloom\Core\Contracts\DeleteFilter;
+use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
+use SunnyNath\Bloom\Core\Contracts\FilterStore;
+use SunnyNath\Bloom\Core\Contracts\RebuildFilter;
+use SunnyNath\Bloom\Core\Exceptions\FilterAlreadyExists;
+use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
+use SunnyNath\Bloom\Core\Exceptions\IncompatibleConfiguration;
+use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
+use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
+use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
+use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
+use SunnyNath\Bloom\Core\ValueObjects\FilterName;
+use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
+
+final readonly class FileStore implements ClearFilter, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
+{
+    public const FORMAT = 'file-v1';
+
+    private Disk $disk;
+
+    public function __construct(public FileStoreOptions $options)
+    {
+        $this->disk = new Disk($options);
+    }
+
+    /**
+     * @throws InvalidConfiguration
+     * @throws StorageFailure
+     */
+    public function create(FilterName $name, FilterOptions $options = new FilterOptions): FileFilter
+    {
+        return $this->resolve($name, $options, true);
+    }
+
+    public function getOrCreate(FilterName $name, FilterOptions $options = new FilterOptions): FileFilter
+    {
+        return $this->resolve($name, $options, false);
+    }
+
+    public function open(FilterName $name): FileFilter
+    {
+        return $this->disk->locked(false, fn () => new FileFilter($this->disk, $name, $this->current($name)->generation));
+    }
+
+    private function resolve(FilterName $name, FilterOptions $options, bool $exclusive): FileFilter
+    {
+        return $this->disk->locked(true, function () use ($name, $options, $exclusive) {
+            $folder = $this->disk->folder($name);
+            if ($this->present($folder)) {
+                $head = $this->current($name);
+                if ($exclusive) {
+                    throw new FilterAlreadyExists;
+                }
+                if ($head->dimensions->options != $options) {
+                    throw new IncompatibleConfiguration;
+                }
+            } else {
+                if (count($this->entries()) >= $this->options->maxFilters) {
+                    throw new InvalidConfiguration('Scope filter limit reached.');
+                }
+                $d = FilterSizer::calculate($options);
+                $bits = BinaryBitSet::create($d->bitCount, $this->options->maxFilterBytes);
+                $head = new Manifest($name, $d, random_bytes(16), 0);
+                $stage = $this->disk->dir.'/stage';
+                $this->cleanup($stage);
+                Disk::ok(mkdir($stage, 0700));
+                Pages::build($head, $stage, $bits->bytes());
+                $head->publish($this->disk, $stage);
+                Disk::ok(rename($stage, $folder));
+            }
+
+            return new FileFilter($this->disk, $name, $head->generation);
+        });
+    }
+
+    private function present(string $folder): bool
+    {
+        if (is_link($folder)) {
+            throw new StorageFailure('Redirected filter refused.');
+        }
+        if (file_exists($folder)) {
+            return true;
+        }
+
+        return in_array(basename($folder), $this->entries(), true);
+    }
+
+    /** @return list<string> */
+    private function entries(): array
+    {
+        $entries = scandir($this->disk->dir);
+        if (! $entries) {
+            throw new StorageFailure('Cannot list Bloom scope.');
+        }
+
+        return array_values(array_diff($entries, ['.', '..', 'scope.lock', 'stage']));
+    }
+
+    public function verify(FilterName $name): void
+    {
+        $this->disk->locked(false, fn () => $this->current($name, true));
+    }
+
+    private function current(FilterName $name, bool $full = false): Manifest
+    {
+        $folder = $this->disk->folder($name);
+        if (! $this->present($folder)) {
+            throw new FilterNotFound;
+        }
+        $head = Manifest::load($this->disk, $folder);
+        if ($head->name->value !== $name->value) {
+            throw new StorageFailure('Filter identity mismatch.');
+        }
+        Pages::run($this->disk, $head, false, static function (Pages $pages) use ($full) {
+            if ($full) {
+                $pages->verify();
+            }
+        });
+
+        return $head;
+    }
+
+    public function exists(FilterName $name): bool
+    {
+        try {
+            $this->open($name);
+
+            return true;
+        } catch (FilterNotFound) {
+            return false;
+        }
+    }
+
+    public function names(): array
+    {
+        return $this->disk->locked(false, function () {
+            $names = [];
+            foreach ($this->entries() as $entry) {
+                if (! preg_match('/^f[0-9a-f]{32}$/D', $entry)) {
+                    throw new StorageFailure('Unexpected file in Bloom scope.');
+                }
+                $head = Manifest::load($this->disk, $this->disk->dir.'/'.$entry);
+                Pages::run($this->disk, $head, false, static function (Pages $pages) {
+                    $pages->verify();
+                });
+                $names[] = $head->name;
+            }
+            usort($names, static fn (FilterName $a, FilterName $b) => strcmp($a->value, $b->value));
+
+            return $names;
+        });
+    }
+
+    private function cleanup(string $stage): void
+    {
+        clearstatcache(true);
+        if (! file_exists($stage) && ! is_link($stage)) {
+            return;
+        }
+        Disk::directory($stage);
+        $entries = scandir($stage);
+        if (! $entries || array_diff($entries, ['.', '..', 'head', 'pending', '0', '1'])) {
+            throw new StorageFailure('Unrecognized staging contents.');
+        }
+        // An interrupted create or delete can leave a complete head. Check ownership before reclaiming it.
+        if (Disk::regular($stage.'/head')) {
+            Manifest::load($this->disk, $stage);
+        }
+        foreach (['head', 'pending', '0', '1'] as $file) {
+            Disk::remove($stage.'/'.$file);
+        }
+        Disk::ok(rmdir($stage));
+    }
+
+    public function delete(FilterName $name): void
+    {
+        $this->disk->locked(true, function () use ($name) {
+            $this->current($name, true);
+            $stage = $this->disk->dir.'/stage';
+            $this->cleanup($stage);
+            Disk::ok(rename($this->disk->folder($name), $stage));
+            $this->cleanup($stage);
+        });
+    }
+
+    public function clear(FilterName $name): void
+    {
+        $this->rebuild($name, []);
+    }
+
+    public function rebuild(FilterName $name, iterable $values): void
+    {
+        $old = $this->disk->locked(false, fn () => $this->current($name, true));
+        $d = $old->dimensions;
+        $bits = BinaryBitSet::create($d->bitCount, $this->options->maxFilterBytes);
+        $kernel = new PortableKernel($d, $bits);
+        foreach ($values as $value) {
+            $kernel->add($value);
+        }
+        $this->disk->locked(true, function () use ($name, $old, $bits) {
+            try {
+                $current = $this->current($name, true);
+            } catch (FilterNotFound $e) {
+                throw new LifecycleConflict('Filter removed during rebuild.', 0, $e);
+            }
+            if ($current->generation !== $old->generation || $current->revision !== $old->revision) {
+                throw new LifecycleConflict('Filter changed during rebuild.');
+            }
+            $folder = $this->disk->folder($name);
+            $head = new Manifest($name, $old->dimensions, random_bytes(16), 1 - $old->bank);
+            Pages::build($head, $folder, $bits->bytes());
+            // Rename can commit even when publication throws. Never guess which bank survived.
+            $head->publish($this->disk, $folder);
+            Disk::remove($folder.'/'.$old->bank);
+        });
+    }
+}

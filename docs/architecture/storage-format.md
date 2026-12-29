@@ -1,4 +1,6 @@
-# Storage rules for future drivers
+# Storage rules
+
+[File-v1](filesystem-format.md) is the first implemented container. It uses fixed-width and NUL-separated identities with SHA-256 path mapping and a separate atomic manifest. [Recovery](filesystem-recovery.md) covers interruption. The following are general design guidelines for other backends.
 
 BLOOM-003 defines the raw [msb0-v1 payload](bitset.md) only. Its final byte may have unused zero low bits. Restore exact stored dimensions after verifying the envelope. Never recalculate dimensions or trust raw bytes alone.
 

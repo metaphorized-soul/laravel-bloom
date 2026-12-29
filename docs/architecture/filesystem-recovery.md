@@ -1,0 +1,17 @@
+# Publication and recovery
+
+Require reliable same-directory replacement of a closed file and atomic directory rename within one volume. A fresh filter is built under stage then renamed to its final directory. Delete renames the complete directory to stage before reclaiming it. Only known internal files under that reserved directory are removed. The next create or delete reclaims abandoned stage data. No recursive removal. The stable lock remains.
+
+For ordinary writes only inactive slots change. A replacement writes the opposite bank, verifies its pages and switches the manifest before removing the retired bank. Checked full-write loops reject zero progress. Flush and fsync changed data and pending manifest separately. Rename pending over head for commit. Readers use only head. No replay or log compaction. A killed worker can leave unselected bytes, a pending file or a spare bank. They are ignored and reused or reclaimed on the next corresponding publication. Repeated opens have identical logical results.
+
+Before publication a process interruption preserves the old committed view. After publication the new view can exist without an acknowledgement. I/O failure during cleanup, unlock or close can also leave the caller uncertain. Reopen and verify, consult authoritative records and retry idempotently as appropriate. Never select a retired bank on validation failure. CorruptFilter and UnsupportedStorageFormat extend StorageFailure. Keep chained causes private.
+
+A missing active bank or head inside a filter directory is an error. Losing the whole directory, mount or scope cannot be distinguished from absence without external records. Open expected filters explicitly, guard mount identity operationally and avoid getOrCreate as a health check. A newly created empty filter says nothing about preexisting application data.
+
+The model covers normal exit and abrupt process death on a healthy local filesystem. Directory entries are not independently synced. There is no promise for power loss, controller caches, malicious edits, directory loss or broken rename semantics. Quiesce all users for a consistent full snapshot. Restore into a separate private path, verify every filter and reconcile later writes before switching traffic. For damaged data isolate the directory and repopulate a fresh scope from authoritative records. Do not copy a changing set of files as a guaranteed backup.
+
+## Ambiguous completion
+
+Before the manifest rename the candidate is unpublished. After a successful rename the new state is authoritative even if a later unlink, close or unlock fails. If rename throws, callers cannot infer which state won. The driver preserves both banks and propagates StorageFailure. It never rolls back or removes the candidate on that exception. The next verified replacement may reuse the opposite bank. Pending files are disposable at the next locked publication. Creation and deletion commit at the directory rename, independently of manifest construction and later cleanup.
+
+Reopen and call verify before deciding how to reconcile uncertain writes. For uncertain deletion, check existence first. A stage containing unknown entries or an invalid surviving head is rejected before cleanup. A valid staged head must match the configured scope and reference a correctly sized bank. After interruption with no head, the remaining reserved scratch names belong exclusively to this application. Never mix user files with this tree. An unexpected stage requires operator inspection with all users stopped.

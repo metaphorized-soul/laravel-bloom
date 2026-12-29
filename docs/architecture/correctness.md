@@ -13,3 +13,5 @@ Filter.add returns Insertion. Changed indicates a state change, Unchanged can me
 addMany and checkMany return zero-based lists of the corresponding outcomes in iteration order, including repeated values and keys. Empty input returns []. Process duplicates in order. mightContainMany returns a boolean list or throws on any unknown. Batches have no portable atomicity guarantee. Use per-item Unknown for ambiguous outcomes. On invalid input, iterator failure or fatal backend error propagate the exception, discard the result list and assume earlier writes may have persisted.
 
 Never rely solely on filters for database uniqueness, payments, transaction idempotency, access control, authentication, ticket redemption, security or irreversible decisions.
+
+For [file storage](filesystem-driver.md) the manifest selects one committed generation. A coordinated write advances revision. A concurrent successful writer prevents a rebuild from committing its older snapshot. Check current identity and every consulted page under the lock. Never substitute a negative on storage exceptions. A failed acknowledgement can be ambiguous. See [recovery](filesystem-recovery.md).

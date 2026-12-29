@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- BLOOM-006-R1 preserves candidate banks after uncertain publication, bounds membership page caches and makes open, exists and getOrCreate structural checks. Call FileStore::verify for a complete active payload scan. Existing file-v1 data and published configuration remain compatible.
+
+- BLOOM-006 adds optional file-v1 storage, cross-process coordination and recovery checks. The Laravel implementation name file is now reserved. Rename custom factories using that name before updating. Existing published driver maps require an explicit file entry to opt in.
+
 - BLOOM-005 adds optional Laravel discovery, scoped stores, facade and dependency injection, driver extensions and cacheable configuration.
 
 - BLOOM-004 adds named memory filters with generation-bound handles, scoped discovery, explicit lifecycle operations and bounded replacement reservations.

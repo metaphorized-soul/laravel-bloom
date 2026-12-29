@@ -51,3 +51,9 @@ Bloom::driver('memory')->open('users');
 - FilterStore.create exclusively creates or throws FilterAlreadyExists. open (Laravel filter) resolves or throws FilterNotFound. Call getOrCreate explicitly to race safely on creation and compare capacity, probability, algorithm, encoding and format with the winner. Throw IncompatibleConfiguration on mismatch.
 - Filter.info returns a FilterInfo snapshot of name, options and supported Capability values. Check supports before dispatching an optional operation. ClearFilter.clear retains configuration with empty membership. DeleteFilter.delete removes membership and metadata. RebuildFilter.rebuild publishes a complete replacement atomically. Each operates on an existing scoped name or throws FilterNotFound. Reject stale handles after replacement. Remove is reserved for future safe entry removal.
 - Dispatchers throw UnsupportedCapability for unavailable operations. Backend failures throw StorageFailure with previous set and a redacted message, except for indeterminate outcomes described in [correctness](correctness.md). Catch BloomException for package errors. Never expose chained diagnostics to clients. ValueEncoder rejects unsupported values with InvalidArgumentException.
+
+## Persistent PHP filters
+
+[FileStore](filesystem-driver.md) accepts FileStoreOptions and implements FilterStore, FilterDiscovery, ClearFilter, DeleteFilter and RebuildFilter. FileFilter implements Filter with statistics. FileStore::FORMAT identifies the container. LockTimeout, UnsupportedStorageFormat and CorruptFilter extend StorageFailure. Use [explicit lifecycle coordination](filesystem-locking.md).
+
+FileStore::verify(FilterName): void checks all selected pages in one shared lock. Opening, exists and getOrCreate perform structural checks. See [file verification](filesystem-driver.md#explicit-integrity-check).
