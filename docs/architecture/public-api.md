@@ -8,9 +8,9 @@
 
 See the [standalone example](../../README.md). FilterSizer::calculate(FilterOptions) returns readonly FilterDimensions with options, bitCount, byteCount, hashCount, estimatedErrorRate and estimate(distinctCount). TypedValueEncoder implements ValueEncoder. IndexedHashGenerator::indexes accepts encoded bytes and a validated FilterDimensions and returns a non-empty ordered list of integers. The load estimate is exact for one draw under the ideal subset model and an upper bound for multiple insertions under that model. Unsupported dimensions, negative loads and incompatible hashing environments throw InvalidConfiguration. FilterInfo reports each capability once in first-seen order.
 
-The following store and Laravel examples require future implementations.
+## Implemented named PHP filters
 
-## Standalone PHP target
+[MemoryStore](memory-driver.md) implements FilterStore plus optional FilterDiscovery, ClearFilter, DeleteFilter and RebuildFilter. Its MemoryFilter return type is a Filter with guarded statistics. Handle operations can throw StaleFilterHandle or LifecycleConflict. Store limits raise MemoryLimitExceeded.
 
 ```php
 use SunnyNath\Bloom\Core\Contracts\FilterStore;
@@ -27,7 +27,9 @@ function provision(FilterStore $store): void
 }
 ```
 
-## Laravel target
+## [Laravel manager and facade](laravel-integration.md)
+
+Use driver(name) for a configured store or defaultStore() for the default. Both support create, getOrCreate, open, filter, exists, names, clear, delete and rebuild.
 
 ```php
 use SunnyNath\Bloom\Laravel\Facades\Bloom;
@@ -35,13 +37,12 @@ use SunnyNath\Bloom\Laravel\Facades\Bloom;
 $filter = Bloom::create('users', ['capacity' => 100000, 'error_rate' => 0.001]);
 $filter->add('john@example.com');
 $filter->mightContain('john@example.com');
+$emails = ['alice@example.com'];
 $filter->addMany($emails);
 $filter->mightContainMany($emails);
 $filter->info();
 Bloom::filter('users');
-Bloom::driver('file')->filter('users');
-Bloom::driver('redis')->filter('users');
-Bloom::driver('redisbloom')->filter('users');
+Bloom::driver('memory')->open('users');
 ```
 
 ## Contract rules

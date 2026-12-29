@@ -1,6 +1,15 @@
 # Laravel Bloom
 
-`sunnynath/laravel-bloom` is Sunny Nath’s unpublished PHP library for probabilistic membership checks. BLOOM-003 provides an instance-local [standard Bloom filter](docs/architecture/standard-bloom-filter.md) backed by a [packed bitset](docs/architecture/bitset.md). Named stores, persistence, Redis and Laravel integration are planned.
+`sunnynath/laravel-bloom` is Sunny Nath’s unpublished PHP library for probabilistic membership checks. BLOOM-003 provides an instance-local [standard Bloom filter](docs/architecture/standard-bloom-filter.md) backed by a [packed bitset](docs/architecture/bitset.md). BLOOM-004 adds a [named memory store](docs/architecture/memory-driver.md). BLOOM-005 adds [optional Laravel integration and installation](docs/architecture/laravel-integration.md). Persistence and Redis remain planned.
+
+```php
+use SunnyNath\Bloom\Laravel\Facades\Bloom;
+
+Bloom::getOrCreate('users')->add('john@example.com');
+$possible = Bloom::filter('users')->mightContain('john@example.com');
+```
+
+Memory membership lasts within one application scope. [Named declarations](docs/architecture/laravel-configuration.md) supply settings only.
 
 ## Run locally
 
@@ -26,7 +35,34 @@ $filter->addMany([1, '1', 'another@example.org']);
 echo $filter->statistics()->occupiedBitCount, PHP_EOL;
 ```
 
-Each create call starts empty, even with the same name. Use the filter to screen expensive lookups or flag possible duplicates for verification. A positive can be false. A negative applies only to an intact, correctly populated filter. Keep authoritative checks for business decisions. See [correctness](docs/architecture/correctness.md).
+Each direct StandardBloomFilter instance starts empty, even with the same name.
+
+## Share a filter inside one store
+
+```php
+<?php
+declare(strict_types=1);
+
+use SunnyNath\Bloom\Core\ValueObjects\FilterName;
+use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
+use SunnyNath\Bloom\Drivers\Memory\MemoryStore;
+
+require 'vendor/autoload.php';
+
+$store = new MemoryStore();
+$name = new FilterName('users');
+$options = new FilterOptions(['capacity' => 100000, 'error_rate' => 0.001]);
+$first = $store->create($name, $options);
+$first->add('john@example.com');
+$second = $store->open($name);
+var_dump($second->mightContain('john@example.com')); // true
+```
+
+Keep the store alive for as long as you need its handles. Open an existing name to share its current generation. Clear or rebuild replaces the generation and requires reopening. Delete retires it. See [lifecycle](docs/architecture/filter-lifecycle.md) and [resource budgets](docs/architecture/resource-budgets.md).
+
+## Correctness
+
+Use the filter to screen expensive lookups or flag possible duplicates for verification. A positive can be false. A negative applies only to an intact, correctly populated filter. Keep authoritative checks for business decisions. See [correctness](docs/architecture/correctness.md).
 
 The standalone engine accepts integers and binary strings. Portable targets start at 1e-9 and must be below 1, subject to [sizing limits](docs/architecture/sizing.md) and an 8 MiB default payload budget. Capacity is a sizing input. Extra writes continue and can increase the [conditional error rate](docs/architecture/occupancy.md).
 

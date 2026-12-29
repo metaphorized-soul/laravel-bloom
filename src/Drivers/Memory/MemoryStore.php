@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SunnyNath\Bloom\Drivers\Memory;
+
+use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
+use SunnyNath\Bloom\Core\Algorithms\StandardBloomFilter;
+use SunnyNath\Bloom\Core\Contracts\ClearFilter;
+use SunnyNath\Bloom\Core\Contracts\DeleteFilter;
+use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
+use SunnyNath\Bloom\Core\Contracts\FilterStore;
+use SunnyNath\Bloom\Core\Contracts\RebuildFilter;
+use SunnyNath\Bloom\Core\Exceptions\FilterAlreadyExists;
+use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
+use SunnyNath\Bloom\Core\Exceptions\IncompatibleConfiguration;
+use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
+use SunnyNath\Bloom\Core\Exceptions\MemoryLimitExceeded;
+use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
+use SunnyNath\Bloom\Core\ValueObjects\FilterName;
+use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
+
+final class MemoryStore implements ClearFilter, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
+{
+    /** @var array<string,MemoryGeneration> */
+    private array $registry = [];
+
+    private int $active = 0;
+
+    private int $reserved = 0;
+
+    public function __construct(public readonly MemoryStoreOptions $limits = new MemoryStoreOptions) {}
+
+    private function __clone() {}
+
+    public function __serialize(): never
+    {
+        throw new UnsupportedCapability('Memory stores cannot be serialized.');
+    }
+
+    /** @param array<array-key,mixed> $data */
+    public function __unserialize(array $data): never
+    {
+        throw new UnsupportedCapability('Memory stores cannot be restored.');
+    }
+
+    public function activeBytes(): int
+    {
+        return $this->active;
+    }
+
+    public function reservedBytes(): int
+    {
+        return $this->reserved;
+    }
+
+    public function count(): int
+    {
+        return count($this->registry);
+    }
+
+    public function exists(FilterName $name): bool
+    {
+        return isset($this->registry[':'.$name->value]);
+    }
+
+    /** @return list<FilterName> */
+    public function names(): array
+    {
+        $names = [];
+        foreach ($this->registry as $generation) {
+            $names[] = $generation->info->name;
+        }
+
+        return $names;
+    }
+
+    private function resolve(FilterName $name): MemoryGeneration
+    {
+        return $this->registry[':'.$name->value] ?? throw new FilterNotFound('Filter does not exist in this store.');
+    }
+
+    private function reserve(int $bytes): void
+    {
+        if ($bytes > $this->limits->maxFilterBytes) {
+            throw new MemoryLimitExceeded('Filter exceeds maxFilterBytes.');
+        }
+        if ($bytes > $this->limits->maxStoreBytes - $this->active - $this->reserved) {
+            throw new MemoryLimitExceeded('Insufficient maxStoreBytes for active and pending filters.');
+        }
+        $this->reserved += $bytes;
+    }
+
+    public function create(FilterName $name, FilterOptions $options = new FilterOptions): MemoryFilter
+    {
+        if ($this->exists($name)) {
+            throw new FilterAlreadyExists('Filter already exists. Use open to share it.');
+        }
+        if ($this->count() >= $this->limits->maxFilters) {
+            throw new MemoryLimitExceeded('Store has reached maxFilters.');
+        }
+        $bytes = FilterSizer::calculate($options)->byteCount;
+        $this->reserve($bytes);
+        try {
+            $engine = StandardBloomFilter::create($name, $options, $this->limits->maxFilterBytes);
+            $generation = new MemoryGeneration($engine, $bytes);
+            $handle = new MemoryFilter($this, $generation);
+            // First-use autoloaders can re-enter this store during construction.
+            if ($this->exists($name) || $this->count() >= $this->limits->maxFilters) {
+                throw new LifecycleConflict('Registry changed during creation. Resolve the name again.');
+            }
+            $this->registry[':'.$name->value] = $generation;
+            $this->active += $bytes;
+
+            return $handle;
+        } finally {
+            $this->reserved -= $bytes;
+        }
+    }
+
+    public function open(FilterName $name): MemoryFilter
+    {
+        return new MemoryFilter($this, $this->resolve($name));
+    }
+
+    public function getOrCreate(FilterName $name, FilterOptions $options = new FilterOptions): MemoryFilter
+    {
+        if (! $this->exists($name)) {
+            return $this->create($name, $options);
+        }
+        $generation = $this->resolve($name);
+        $current = $generation->info->options;
+        // The only constructible engine pins all four portable format identifiers.
+        if ($current->capacity !== $options->capacity || $current->errorRate !== $options->errorRate) {
+            throw new IncompatibleConfiguration('Existing capacity or error_rate differs. Open it or use a different name.');
+        }
+
+        return new MemoryFilter($this, $generation);
+    }
+
+    private function mutable(FilterName $name): MemoryGeneration
+    {
+        $current = $this->resolve($name);
+        if ($current->replacing) {
+            throw new LifecycleConflict('A replacement is already in progress.');
+        }
+
+        return $current;
+    }
+
+    public function delete(FilterName $name): void
+    {
+        $current = $this->mutable($name);
+        unset($this->registry[':'.$name->value]);
+        $this->active -= $current->bytes;
+        $current->engine = null;
+    }
+
+    public function clear(FilterName $name): void
+    {
+        $this->rebuild($name, []);
+    }
+
+    public function rebuild(FilterName $name, iterable $values): void
+    {
+        $current = $this->mutable($name);
+        $this->reserve($current->bytes);
+        $current->replacing = true;
+        try {
+            $next = StandardBloomFilter::create($current->info->name, $current->info->options, $this->limits->maxFilterBytes);
+            foreach ($values as $value) {
+                $next->add($value);
+            }
+            if ($this->resolve($name) !== $current) {
+                throw new LifecycleConflict('Generation changed during replacement.');
+            }
+            $this->registry[':'.$name->value] = new MemoryGeneration($next, $current->bytes);
+            $current->engine = null;
+        } finally {
+            $current->replacing = false;
+            $this->reserved -= $current->bytes;
+        }
+    }
+}

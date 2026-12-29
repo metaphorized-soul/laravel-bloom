@@ -1,0 +1,5 @@
+parameters:
+    level: max
+    phpVersion: 80200
+    paths: [src/Laravel, config]
+    tmpDir: .cache/phpstan-laravel

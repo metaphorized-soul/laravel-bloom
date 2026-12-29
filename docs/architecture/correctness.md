@@ -1,5 +1,7 @@
 # Membership guarantees
 
+Memory handles refer to one [generation](filter-lifecycle.md). Deletion, successful replacement or loss of the owning store raises StaleFilterHandle on subsequent use. Reopen explicitly after replacement. Reads during rebuild still reflect the original generation. Same-name writes raise LifecycleConflict until completion. A fresh store cannot infer whether an external record exists.
+
 The local [standard filter](standard-bloom-filter.md) starts empty. Only successful additions set bits. Every acknowledged value remains possibly present while the same instance is intact. Capacity is soft. Additional writes continue without resizing, clearing or dropping values. Saturation makes every valid lookup positive and every further insertion unchanged. See [occupancy](occupancy.md) for how to interpret the metrics.
 
 A reachable backend may lack the requested filter. Existing metadata may identify an incomplete, stale or corrupt generation. Validate readiness and integrity before consulting bits. Track source synchronisation independently by checkpoint. A healthy generation can lag the database.

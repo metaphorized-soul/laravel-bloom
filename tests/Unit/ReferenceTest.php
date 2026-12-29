@@ -73,7 +73,7 @@ final class ReferenceTest extends TestCase
             self::assertSame($positions, $generator->sample($frame, $m, $k));
             self::assertCount($k, $digests);
             foreach ($digests as $ordinal => $digest) {
-                self::assertSame($digest, hash('xxh64', "\x03".pack('N',$ordinal).$frame));
+                self::assertSame($digest, hash('xxh64', "\x03".pack('N', $ordinal).$frame));
             }
         }
     }

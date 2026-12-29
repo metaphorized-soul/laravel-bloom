@@ -5,6 +5,7 @@
     displayDetailsOnTestsThatTriggerWarnings="true" failOnEmptyTestSuite="true">
     <testsuites>
         <testsuite name="Unit"><directory>tests/Unit</directory></testsuite>
+        <testsuite name="Contract"><directory>tests/Contract</directory></testsuite>
     </testsuites>
     <source><include><directory>src</directory></include></source>
     <php><ini name="error_reporting" value="-1"/></php>

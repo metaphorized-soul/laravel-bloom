@@ -1,0 +1,124 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SunnyNath\Bloom\Drivers\Memory;
+
+use SunnyNath\Bloom\Core\Algorithms\StandardBloomFilter;
+use SunnyNath\Bloom\Core\Contracts\Filter;
+use SunnyNath\Bloom\Core\Enums\Insertion;
+use SunnyNath\Bloom\Core\Enums\Membership;
+use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
+use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
+use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
+use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
+use SunnyNath\Bloom\Core\ValueObjects\FilterStatistics;
+use WeakReference;
+
+final readonly class MemoryFilter implements Filter
+{
+    /** @var WeakReference<MemoryGeneration> */
+    private WeakReference $generation;
+
+    /** @var WeakReference<MemoryStore> */
+    private WeakReference $owner;
+
+    /** @internal */
+    public function __construct(MemoryStore $store, MemoryGeneration $generation)
+    {
+        $this->generation = WeakReference::create($generation);
+        $this->owner = WeakReference::create($store);
+    }
+
+    private function __clone() {}
+
+    public function __serialize(): never
+    {
+        throw new UnsupportedCapability('Memory handles cannot be serialized.');
+    }
+
+    /** @param array<array-key,mixed> $data */
+    public function __unserialize(array $data): never
+    {
+        throw new UnsupportedCapability('Memory handles cannot be restored.');
+    }
+
+    private function current(bool $write = false): MemoryGeneration
+    {
+        $generation = $this->generation->get();
+        if ($this->owner->get() === null || $generation === null || $generation->engine === null) {
+            throw new StaleFilterHandle('Generation unavailable. Open the current filter from its live store.');
+        }
+        if ($write && $generation->replacing) {
+            throw new LifecycleConflict('Writes are blocked during replacement.');
+        }
+
+        return $generation;
+    }
+
+    private function engine(bool $write = false): StandardBloomFilter
+    {
+        return $this->current($write)->engine ?? throw new StaleFilterHandle('Generation retired.');
+    }
+
+    public function add(mixed $value): Insertion
+    {
+        return $this->engine(true)->add($value);
+    }
+
+    public function check(mixed $value): Membership
+    {
+        return $this->engine()->check($value);
+    }
+
+    public function mightContain(mixed $value): bool
+    {
+        return $this->engine()->mightContain($value);
+    }
+
+    public function info(): FilterInfo
+    {
+        return $this->current()->info;
+    }
+
+    public function statistics(): FilterStatistics
+    {
+        return $this->engine()->statistics();
+    }
+
+    public function addMany(iterable $values): array
+    {
+        $this->current(true);
+        $results = [];
+        foreach ($values as $value) {
+            $results[] = $this->add($value);
+        }
+        $this->current(true);
+
+        return $results;
+    }
+
+    public function checkMany(iterable $values): array
+    {
+        $this->current();
+        $results = [];
+        foreach ($values as $value) {
+            $results[] = $this->check($value);
+        }
+        $this->current();
+
+        return $results;
+    }
+
+    public function mightContainMany(iterable $values): array
+    {
+        $this->current();
+        $results = [];
+        foreach ($values as $value) {
+            $results[] = $this->mightContain($value);
+        }
+        $this->current();
+
+        return $results;
+    }
+}

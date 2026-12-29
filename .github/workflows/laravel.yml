@@ -1,0 +1,54 @@
+name: Laravel integration
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  consumer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        laravel: ['10', '11', '12', '13']
+        php: ['8.2', '8.3', '8.4', '8.5']
+        exclude:
+          - {laravel: '10', php: '8.4'}
+          - {laravel: '10', php: '8.5'}
+          - {laravel: '11', php: '8.5'}
+          - {laravel: '13', php: '8.2'}
+        include:
+          - {os: windows-latest, laravel: '12', php: '8.4'}
+    runs-on: ${{ matrix.os }}
+    env:
+      CONSUMER: .build/consumer-${{ matrix.laravel }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
+      - run: composer validate --strict
+      - run: php tests/Laravel/prepare.php ${{ matrix.laravel }}
+      - run: composer --working-dir=${{ env.CONSUMER }} validate --strict
+      - run: composer --working-dir=${{ env.CONSUMER }} install --no-dev --no-interaction --no-progress
+      - run: composer --working-dir=${{ env.CONSUMER }} check-platform-reqs --no-dev
+      - run: php tests/Laravel/run.php ${{ matrix.laravel }}
+      - if: matrix.laravel == '12' && matrix.php == '8.2'
+        run: |
+          composer install --no-interaction --no-progress
+          composer analyse:laravel
+
+  standalone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+          tools: composer:v2
+      - run: php tests/Laravel/prepare.php standalone
+      - run: composer --working-dir=.build/consumer-standalone validate --strict
+      - run: composer --working-dir=.build/consumer-standalone install --no-dev --no-interaction --no-progress
+      - run: php -n tests/Laravel/standalone.php

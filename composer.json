@@ -1,6 +1,6 @@
 {
     "name": "sunnynath/laravel-bloom",
-    "description": "Laravel Bloom – framework-independent probabilistic membership contracts for PHP and future Laravel integration",
+    "description": "Standalone PHP Bloom filters with optional Laravel integration",
     "type": "library",
     "license": "MIT",
     "authors": [
@@ -42,16 +42,29 @@
     },
     "scripts": {
         "test": "phpunit",
+        "test:contract": "phpunit --testsuite Contract",
         "test:unit": "phpunit --testsuite Unit",
         "analyse": "phpstan analyse --no-progress",
-        "format": "pint src tests",
-        "format:check": "pint --test src tests",
+        "format": "pint src tests config",
+        "format:check": "pint --test src tests config",
         "check": [
             "@composer validate --strict",
             "@php -n tests/standalone.php",
             "@test",
             "@analyse",
             "@format:check"
-        ]
+        ],
+        "test:laravel": "@php tests/Laravel/run.php",
+        "analyse:laravel": "phpstan analyse -c phpstan.laravel.neon -a .build/consumer-12/vendor/autoload.php --no-progress"
+    },
+    "suggest": {
+        "laravel/framework": "Enables the optional provider, facade and scoped manager (Laravel 10–13 targets)."
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "SunnyNath\\Bloom\\Laravel\\Providers\\BloomServiceProvider"
+            ]
+        }
     }
 }

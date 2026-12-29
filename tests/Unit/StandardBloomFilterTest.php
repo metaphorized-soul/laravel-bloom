@@ -141,7 +141,7 @@ final class StandardBloomFilterTest extends TestCase
                 new FilterStatistics($d, $bad, 'typed-v1');
                 self::fail('Invalid occupancy');
             } catch (InvalidConfiguration $error) {
-                self::assertStringContainsString('Occupied',$error->getMessage());
+                self::assertStringContainsString('Occupied', $error->getMessage());
             }
         }
     }

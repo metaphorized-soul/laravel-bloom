@@ -1,6 +1,6 @@
 # Roadmap
 
-BLOOM-001 through BLOOM-003 including BLOOM-002-R1 are implemented. Standalone instances are isolated. Named resolution and lifecycle remain planned for BLOOM-004.
+BLOOM-001 through BLOOM-005 including BLOOM-002-R1 are implemented. Direct filters remain isolated. MemoryStore shares named generations within one scope. Laravel scopes own named stores.
 
 - BLOOM-001 Foundation and contracts
 - BLOOM-002 Mathematical sizing and hashing

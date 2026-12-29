@@ -1,5 +1,5 @@
 parameters:
     level: max
     phpVersion: 80200
-    paths: [src, tests]
+    paths: [src/Core, src/Drivers, tests/Unit, tests/Contract, tests/Diagnostics, tests/standalone.php, tests/Laravel/prepare.php, tests/Laravel/run.php, tests/Laravel/standalone.php]
     tmpDir: .cache/phpstan
