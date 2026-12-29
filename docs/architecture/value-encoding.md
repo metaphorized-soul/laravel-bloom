@@ -1,7 +1,7 @@
-# Proposed typed encoding
+# typed-v1
 
-ValueEncoder.id identifies an immutable schema and version. Store it with each generation and reject mismatches. Encode each value with a distinct type tag, unsigned big-endian byte length and payload. Reject lengths outside the chosen wire width. Strings preserve all bytes including NUL, empty input and UUID spelling. Integers use canonical signed decimal ASCII without redundant zeros or plus signs.
+TypedValueEncoder emits one ASCII tag, four unsigned big-endian bytes of payload length, then the exact payload. Tag s (73 hex) preserves arbitrary PHP string bytes including NUL, invalid UTF-8, UUID text and whitespace. Tag i (69 hex) uses decimal ASCII with a minus only for negative integers and no redundant zeros. Integer 1 is 690000000131 and string "1" is 730000000131. Empty string is 7300000000.
 
-Integer 1 differs from string "1". Integer 0 differs from "0" and "". Reject true in the default string/integer encoder. An explicit boolean codec must distinguish it from "true" and 1. No automatic coercion, trimming, case folding or Unicode normalisation. Use the same versioned custom encoder on every read and write.
+Four bytes keep the frame compact while covering payloads up to 2^32−1 bytes. Reject larger values or lengths above PHP_INT_MAX−5 before packing. Callers must still budget memory for input and output. Encoding takes linear time and space. Reject every other type including booleans and Stringable with InvalidArgumentException. No automatic normalization or coercion.
 
-Composite codecs must identify list versus map, frame counts and every key and value recursively, preserve list order and sort maps by encoded key bytes. Reject duplicate keys before PHP array coercion, cycles and unsupported types. Define depth and byte limits. Never use PHP serialize or unserialize. Feed the resulting bytes to [index generation](../decisions/002-hashing.md) or native commands.
+Use a new ID for any representation change. Composite encoding is deferred. Ordinary PHP arrays can already have lost duplicate keys or coerced numeric keys before the encoder sees them. A future codec needing duplicate detection must accept ordered pairs before map construction and specify canonical key ordering and framing.

@@ -13,7 +13,11 @@ final readonly class FilterInfo
 
     public function __construct(public FilterName $name, public FilterOptions $options, Capability ...$capabilities)
     {
-        $this->capabilities = array_values($capabilities);
+        $unique = [];
+        foreach ($capabilities as $capability) {
+            $unique[$capability->name] = $capability;
+        }
+        $this->capabilities = array_values($unique);
     }
 
     public function supports(Capability $capability): bool

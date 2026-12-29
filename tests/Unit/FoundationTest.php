@@ -23,7 +23,7 @@ final class FoundationTest extends TestCase
 {
     public function test_standalone_autoload(): void
     {
-        self::assertFalse(class_exists('Illuminate\Foundation\Application'));
+
         self::assertTrue(interface_exists(Filter::class));
         self::assertTrue(interface_exists(FilterStore::class));
     }
@@ -89,6 +89,15 @@ final class FoundationTest extends TestCase
         foreach ([$name, $options, $info] as $object) {
             self::assertTrue((new \ReflectionClass($object))->isReadOnly());
         }
+    }
+
+    public function test_capability_lists(): void
+    {
+        $name = new FilterName('demo');
+        $options = new FilterOptions;
+        self::assertSame([], (new FilterInfo($name, $options))->capabilities);
+        $info = new FilterInfo($name, $options, Capability::Delete, Capability::Clear, Capability::Delete);
+        self::assertSame([Capability::Delete, Capability::Clear], $info->capabilities);
     }
 
     public function test_membership(): void

@@ -1,6 +1,10 @@
 # Public API
 
-Only interfaces and value semantics exist. These examples require future implementations.
+## Implemented primitives
+
+See the [standalone example](../../README.md). FilterSizer::calculate(FilterOptions) returns readonly FilterDimensions with options, bitCount, byteCount, hashCount, estimatedErrorRate and estimate(distinctCount). TypedValueEncoder implements ValueEncoder. IndexedHashGenerator::indexes accepts encoded bytes and a validated FilterDimensions and returns a non-empty ordered list of integers. The load estimate is exact for one draw under the ideal subset model and an upper bound for multiple insertions under that model. Unsupported dimensions, negative loads and incompatible hashing environments throw InvalidConfiguration. FilterInfo reports each capability once in first-seen order.
+
+The following membership examples require future implementations.
 
 ## Standalone PHP target
 

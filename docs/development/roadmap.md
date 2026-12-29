@@ -1,6 +1,6 @@
 # Roadmap
 
-Only the foundation is implemented.
+BLOOM-001, BLOOM-002 and its R1 accuracy correction are implemented. BLOOM-003 must define bit order, enforce zero padding and test membership over the frozen positions.
 
 - BLOOM-001 Foundation and contracts
 - BLOOM-002 Mathematical sizing and hashing

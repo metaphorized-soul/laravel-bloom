@@ -48,6 +48,7 @@
         "format:check": "pint --test src tests",
         "check": [
             "@composer validate --strict",
+            "@php -n tests/standalone.php",
             "@test",
             "@analyse",
             "@format:check"

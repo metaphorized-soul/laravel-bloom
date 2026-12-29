@@ -1,4 +1,5 @@
 /vendor/
+__pycache__/
 /.build/
 /.cache/
 /composer.lock

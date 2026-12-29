@@ -1,7 +1,13 @@
-# ADR 2 — Portable indexing direction
+# ADR 2 — Portable indexing revised in BLOOM-002-R1
 
-Accepted constraint: the foundation does no sizing arithmetic and requires no 64-bit runtime. Require 64-bit PHP for the planned portable indexing engine to hold unsigned 32-bit words and bounded intermediate sums. Check PHP_INT_SIZE at that boundary. Revisit before freezing the wire format.
+The original xxh64-double-v1 survives only in tests/Diagnostics and historical fixtures. It used two digests, coprime steps and bounded retries. Uniform marginal positions hid strong mask correlations. Reversing start and step direction preserves the same unordered arithmetic progression. With m possible starts and φ(m) permitted steps there are at most mφ(m) ordered choices, regardless of the original digests' entropy.
 
-Proposed for BLOOM-002: hash binary-safe, framed encoder output with two domain-separated xxh64 inputs using PHP hash. Verify availability. Non-cryptographic indexing is for distribution, never security. Double hashing saves repeated digest computation. Read raw digest bytes as big-endian unsigned 32-bit halves. Reduce incrementally without casting unsigned 64-bit values to signed integers. Derive a nonzero step coprime to the bit count, handling one bit separately. Advance by modular addition with a subtraction guard to prevent signed overflow.
+| m | k | coprime steps | ordered | distinct masks |
+|---:|---:|---:|---:|---:|
+|15|9|8|120|60|
+|144|10|48|6912|3456|
+|354|64|116|41064|20532|
 
-Bound rounded bit counts, index counts and byte lengths before casts, multiplication or allocation. Reject unrepresentable sizing and backend limits. Version the digest, domain tags, reduction, step rule and bit order together. Freeze vectors for empty, NUL, high-bit, UTF-8 and integer inputs including bytes, digest, indexes and bitmap across Windows and Linux. Portable backends must agree or reject the version. Native BF commands make no bit compatibility promise.
+These counts come from exhaustive enumeration. For two independent draws from the same mask distribution the equality probability is the sum of squared mask probabilities, at least the reciprocal of the count, with equality under uniformity. A fixed stored mask has its own probability. The uniform 1/60 example explains the scale of 3371 positives in 200000 probes. Even 20532 masks give a floor around 4.87e−5 under the independent same-law assumption, incompatible with 1e−50. Multiple stored masks can cover a probe through their union without any exact match.
+
+Independent ordinal hashes with replacement simplify indexing but duplicates reduce effective k and make small-query masks variable. Rejection sampling distinct positions has variable work as density rises. Adopt [Floyd sampling](../architecture/hashing.md) with a full frame per ordinal for exactly k hashes, and [finite subset sizing](../architecture/sizing.md). This costs more CPU than progression expansion. No adaptive or legacy production switch. Freeze the new pairing and retain the prior 64-bit arithmetic and typed framing.
