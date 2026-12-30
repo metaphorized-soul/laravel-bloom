@@ -6,6 +6,7 @@ use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 use SunnyNath\Bloom\Drivers\Database\DatabaseSchema;
 use SunnyNath\Bloom\Drivers\Database\DatabaseStore;
+use SunnyNath\Bloom\Drivers\Database\DatabaseStoreOptions;
 use SunnyNath\Bloom\Drivers\File\FileStore;
 use SunnyNath\Bloom\Drivers\File\FileStoreOptions;
 use SunnyNath\Bloom\Drivers\Memory\MemoryStore;
@@ -64,6 +65,9 @@ if (! in_array('--portable', $argv, true)) {
 if (in_array('--native', $argv, true)) {
     $drivers = ['native-phpredis', 'native-predis'];
 }
+if (in_array('--servers', $argv, true)) {
+    array_push($drivers, 'postgres', 'mysql', 'mariadb');
+}
 echo "driver capacity op trials median_ms p95 p99 scripts logical_request logical_reply peak delta server_commands bf_commands\n";
 foreach ($drivers as $driver) {
     $network = str_contains($driver, '-');
@@ -75,6 +79,13 @@ foreach ($drivers as $driver) {
             if ($network) {
                 $client = measure('connect', fn () => connectMeter($driver));
                 $s = str_starts_with($driver, 'native') ? measure('probe', fn () => new RedisBloomStore($client, new RedisBloomStoreOptions($scope))) : new RedisStore($client, new RedisStoreOptions($scope));
+            } elseif (in_array($driver, ['postgres', 'mysql', 'mariadb'], true)) {
+                $user = getenv('BLOOM_TEST_USER');
+                $type = $driver === 'postgres' ? 'pgsql' : 'mysql';
+                $db = new PDO("$type:host=$driver;dbname=$user", $user, getenv('BLOOM_TEST_PASSWORD'));
+                $options = new DatabaseStoreOptions('performance', 'perf'.$scope.'_');
+                DatabaseSchema::install($db, $options);
+                $s = new DatabaseStore($db, $options);
             } elseif ($driver === 'sqlite') {
                 $db = new PDO('sqlite::memory:');
                 DatabaseSchema::install($db);
@@ -98,6 +109,9 @@ foreach ($drivers as $driver) {
             if ($s instanceof RedisBloomStore) {
                 $info = measure('info', fn () => $f->nativeInfo());
                 echo "# $driver $capacity bytes $info->bytes subfilters $info->subfilters\n";
+            }
+            if (! $s instanceof RedisBloomStore) {
+                measure('statistics', fn () => $f->statistics());
             }
             measure('rebuild', fn () => $s->rebuild($n, $values));
             if ($s instanceof RedisBloomStore) {

@@ -48,4 +48,5 @@ if ($native) {
 } else {
     rejects(StaleFilterHandle::class, fn () => $handle->check('retained'));
 }
+echo "Evictions $before -> ".$client->info('stats')['Stats']['evicted_keys']."\n";
 echo "Real isolated eviction detected, stale handle refused\n";

@@ -11,19 +11,7 @@ use SunnyNath\Bloom\Drivers\RedisBloom\RedisBloomStoreOptions;
 
 require __DIR__.'/../Redis/bootstrap.php';
 
-function dataset(int $start, int $count, int $seed): array
-{
-    $values = [];
-    for ($i = $start; $i < $start + $count; $i++) {
-        $j = $seed * 100000000 + $i;
-        $values[] = match ($i % 3) {
-            0 => $j,1 => "user-$j",2 => "\0\xff".pack('N', $j)
-        };
-    }
-
-    return $values;
-}
-
+require __DIR__.'/dataset.php';
 require __DIR__.'/Regression.php';
 use SunnyNath\Bloom\Tests\RedisBloom\Regression;
 

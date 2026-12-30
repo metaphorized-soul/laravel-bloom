@@ -1,0 +1,85 @@
+x-base: &base
+  labels: {org.sunnynath.bloom.run: "${RUN_ID:?}"}
+  mem_limit: 1g
+  cpus: 2
+  networks: [private]
+x-health: &health
+  interval: 2s
+  retries: 60
+  timeout: 4s
+x-redis: &redis
+  labels: {org.sunnynath.bloom.run: "${RUN_ID:?}"}
+  mem_limit: 1g
+  cpus: 2
+  network_mode: service:php
+  tmpfs: [/data]
+  environment:
+    REDISCLI_AUTH: "${TOKEN:?}"
+  command: [redis-server, --bind, 127.0.0.1, --save, "", --appendonly, "no", --requirepass, "${TOKEN:?}", --maxmemory-policy, noeviction]
+  healthcheck:
+    <<: *health
+    test: [CMD-SHELL, "redis-cli ping | grep -qx PONG"]
+x-sql: &sql
+  <<: *base
+  tmpfs: [/var/lib/mysql]
+  environment:
+    MYSQL_DATABASE: b${RUN_ID}
+    MYSQL_USER: b${RUN_ID}
+    MYSQL_PASSWORD: "${TOKEN}"
+    MYSQL_ROOT_PASSWORD: "${ADMIN:?}"
+services:
+  php:
+    <<: *base
+    networks: [private, downloads]
+    volumes: [composer-cache:/cache]
+    image: sunnynath-bloom-integration:${PHP_VERSION:-8.4}
+    environment:
+      COMPOSER_CACHE_DIR: /cache
+      COMPOSER_ROOT_VERSION: dev-local
+      BLOOM_TEST_USER: b${RUN_ID}
+      BLOOM_TEST_PASSWORD: "${TOKEN}"
+      BLOOM_REDIS_TEST_PASSWORD: "${TOKEN}"
+      BLOOM_REDIS_PORT: 6379
+      BLOOM_REDIS_AUTOLOAD: /work/.build/redis8/vendor/autoload.php
+  mysql:
+    <<: *sql
+    image: mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+    healthcheck:
+      <<: *health
+      test: [CMD-SHELL, 'MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -u$$MYSQL_USER $$MYSQL_DATABASE -e "select 1"']
+  mariadb:
+    <<: *sql
+    image: mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+    healthcheck:
+      <<: *health
+      test: [CMD-SHELL, 'MYSQL_PWD=$$MYSQL_PASSWORD mariadb -h127.0.0.1 -u$$MYSQL_USER $$MYSQL_DATABASE -e "select 1"']
+  postgres:
+    <<: *base
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    tmpfs: [/var/lib/postgresql/data]
+    environment:
+      POSTGRES_PASSWORD: "${ADMIN}"
+      APP_PASSWORD: "${TOKEN}"
+      APP_USER: b${RUN_ID}
+    healthcheck:
+      <<: *health
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres]
+  ordinary:
+    <<: *redis
+    image: redis:7.2.7@sha256:96af50b9ce0cd7f44f73266ce90bb63a6d6d5655adb8854d2723a0382524c8f3
+  native:
+    <<: *redis
+    image: redis:8.2.3@sha256:0908d9af26bf9b985e984a40a5eb82eed229b07a3317eee6843832c3cc3a9619
+  eviction:
+    <<: *redis
+    image: redis:8.2.3@sha256:0908d9af26bf9b985e984a40a5eb82eed229b07a3317eee6843832c3cc3a9619
+    command: [redis-server, --bind, 127.0.0.1, --save, "", --appendonly, "no", --requirepass, "${TOKEN}", --maxmemory, 32mb, --maxmemory-policy, volatile-ttl]
+networks:
+  private:
+    internal: true
+    labels: {org.sunnynath.bloom.run: "${RUN_ID}"}
+  downloads:
+    labels: {org.sunnynath.bloom.run: "${RUN_ID}"}
+volumes:
+  composer-cache:
+    labels: {org.sunnynath.bloom.run: "${RUN_ID}"}

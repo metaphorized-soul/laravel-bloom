@@ -38,6 +38,11 @@ with TemporaryDirectory(dir=".build") as directory:
     target.write_bytes(b"preserve")
     folder, = scope.glob("f*")
     if os.name != "nt":
+        upper = root / "PRIVATE"
+        if not upper.exists():
+            check(upper, "ok")
+            assert not upper.samefile(store)
+            print("case-sensitive roots remain distinct")
         for item in (store, scope, folder, lock, folder / "head", folder / "0"):
             assert item.stat().st_mode & 0o077 == 0
     else:
