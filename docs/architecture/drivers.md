@@ -6,7 +6,7 @@ Bind one driver per FilterStore. Fail explicitly on missing commands or connecti
 
 [MemoryStore](memory-driver.md) implements process-local storage, discovery and lifecycle. Each instance owns a separate registry. Its [replacement protocol](filter-lifecycle.md) rejects conflicting writes while readers use the old generation.
 
-Native RedisBloom remains planned.
+[Native RedisBloom](redisbloom.md) uses a separate representation.
 
 ## [FileStore](filesystem-driver.md)
 
@@ -22,6 +22,6 @@ Use a stable separate lock file, shared for readers and exclusive for writers. S
 
 ## Native RedisBloom
 
-Probe command availability and fixed versus scalable options before BF.RESERVE. Normalize PhpRedis and Predis replies, including booleans, integers, arrays and errors. Guard BF.ADD, BF.MADD, BF.EXISTS, BF.MEXISTS and BF.INFO with atomic existence and generation checks. Reject writes if the backend cannot prevent implicit creation with default settings. Map per-item results in order. Gate native export/import via BF.SCANDUMP and BF.LOADCHUNK on capability and version checks. Treat native storage as opaque. Rebuild from source when switching representations.
+Use [redisbloom-v1](redisbloom.md) with BF.RESERVE, BF.INSERT NOCREATE, BF.MEXISTS and BF.INFO. Use authoritative rebuilds to change representations.
 
 [Laravel configuration](laravel-configuration.md) separates configured store names from implementations. See [custom factories](driver-extensions.md).

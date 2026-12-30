@@ -1,6 +1,6 @@
 # Standard Redis bitmap storage
 
-BLOOM-008 uses ordinary Redis commands and Lua. No RedisBloom module is required. Native RedisBloom is a separate planned driver. Memory remains the default. Applications using other stores need no Redis service or client.
+BLOOM-008 uses ordinary Redis commands and Lua. No RedisBloom module is required. [Native RedisBloom](redisbloom.md) is a separate driver. Memory remains the default. Applications using other stores need no Redis service or client.
 
 Use 64-bit PHP 8.2+ and a dedicated single-primary endpoint. Target Redis Open Source 7.2+ with scripting and the commands below. This is a conservative support floor. Windows tests used Memurai reporting Redis 8.2.10 compatibility. Ubuntu Redis 7.2 and 8.2 CI is configured and awaits execution. No Cluster run.
 

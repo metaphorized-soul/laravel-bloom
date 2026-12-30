@@ -1,0 +1,115 @@
+name: Native RedisBloom
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '8.2', laravel: '10', server: '7.2.7' }
+          - { php: '8.2', laravel: '10', server: '8.2.3' }
+          - { php: '8.3', laravel: '11', server: '8.2.3' }
+          - { php: '8.4', laravel: '12', server: '8.2.3' }
+          - { php: '8.5', laravel: '13', server: '8.2.3' }
+    services:
+      redis:
+        image: redis:${{ matrix.server }}
+        ports:
+          - 127.0.0.1:6379:6379
+        options: >-
+          --memory=1g --health-cmd="redis-cli ping" --health-interval=3s
+          --health-timeout=3s --health-retries=15
+    env:
+      BLOOM_REDIS_PORT: '6379'
+      BLOOM_REDIS_AUTOLOAD: ${{ github.workspace }}/.build/redis8/vendor/autoload.php
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: redis, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+      - run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          mkdir -p .build/redis8
+          composer --working-dir=.build/redis8 require 'predis/predis:2.3.*' --no-interaction --no-plugins --no-scripts
+      - if: matrix.server == '7.2.7'
+        run: php tests/RedisBloom/absence.php
+      - name: Require real native commands
+        if: matrix.server == '8.2.3'
+        run: |
+          set -eo pipefail
+          php tests/RedisBloom/preflight.php | tee .build/preflight.txt
+      - if: matrix.server == '8.2.3'
+        run: |
+          set -eo pipefail
+          php -d memory_limit=16M tests/RedisBloom/engine.php
+          php vendor/bin/phpunit tests/RedisBloom/RedisBloomStoreContractTest.php
+          BLOOM_REDIS_CLIENT=phpredis php vendor/bin/phpunit tests/RedisBloom/RedisBloomStoreContractTest.php
+          for suite in responses faults ownership damage scaling leases fencing; do
+            php "tests/RedisBloom/$suite.php" | tee ".build/$suite.txt"
+          done
+          php tests/Laravel/prepare.php ${{ matrix.laravel }}
+          composer --working-dir=.build/consumer-${{ matrix.laravel }} install --no-dev --no-interaction --no-progress
+          php tests/Redis/laravel.php ${{ matrix.laravel }} predis redisbloom
+          php tests/Redis/laravel.php ${{ matrix.laravel }} phpredis redisbloom
+      - if: matrix.php == '8.4'
+        run: |
+          set -eo pipefail
+          python -u tests/Redis/process.py --native | tee .build/workers.txt
+          python tests/RedisBloom/reference_regression.py
+          python -m pip install redis==6.4.0
+          python tests/RedisBloom/protocol.py | tee .build/protocol.txt
+          php tests/RedisBloom/cost.php | tee .build/cost.txt
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then args+=(--full); fi
+          php tests/RedisBloom/accuracy.php "${args[@]}" | tee .build/accuracy.csv
+      - name: Private eviction server
+        if: matrix.php == '8.4'
+        timeout-minutes: 3
+        env:
+          BLOOM_REDIS_EVICTION_TEST: private
+        run: |
+          set -euo pipefail
+          BLOOM_REDIS_TEST_PASSWORD=$(openssl rand -hex 32)
+          export BLOOM_REDIS_TEST_PASSWORD
+          id=$(docker run -d --rm -p 127.0.0.1::6379 redis:${{ matrix.server }} redis-server --save "" --appendonly no --maxmemory 32mb --maxmemory-policy volatile-ttl --requirepass "$BLOOM_REDIS_TEST_PASSWORD")
+          trap 'docker rm -f "$id"' EXIT
+          endpoint=$(docker port "$id" 6379/tcp)
+          [[ "$endpoint" =~ ^127\.0\.0\.1:([0-9]+)$ ]]
+          export BLOOM_REDIS_PORT="${BASH_REMATCH[1]}"
+          for i in {1..30}; do
+            if docker exec -e REDISCLI_AUTH="$BLOOM_REDIS_TEST_PASSWORD" "$id" redis-cli ping | grep -qx PONG; then
+              timeout 30 php tests/RedisBloom/preflight.php
+              timeout 60 php tests/Redis/eviction.php redisbloom
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.server == '8.2.3'
+        with:
+          name: native-${{ matrix.php }}
+          include-hidden-files: true
+          path: |
+            .build/preflight.txt
+            .build/responses.txt
+            .build/faults.txt
+            .build/ownership.txt
+            .build/scaling.txt
+            .build/leases.txt
+            .build/damage.txt
+            .build/fencing.txt
+            .build/protocol.txt
+            .build/workers.txt
+            .build/cost.txt
+            .build/accuracy.csv

@@ -9,6 +9,8 @@ use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 use SunnyNath\Bloom\Drivers\Redis\RedisStore;
 use SunnyNath\Bloom\Drivers\Redis\RedisStoreOptions;
+use SunnyNath\Bloom\Drivers\RedisBloom\RedisBloomStore;
+use SunnyNath\Bloom\Drivers\RedisBloom\RedisBloomStoreOptions;
 
 require __DIR__.'/bootstrap.php';
 [, $root,$prefix,$job,$id] = $argv;
@@ -34,7 +36,7 @@ final class FaultClient extends Client
 
     public function executeRaw(array $arguments, &$error = null)
     {
-        if ($arguments[4] !== $this->target) {
+        if ($arguments[3 + (int) $arguments[2]] !== $this->target || ($this->target === 'delete' && $arguments[2] === '7' && $arguments[12] === '')) {
             return parent::executeRaw($arguments, $error);
         }
         if ($this->event === 'killBefore') {
@@ -71,7 +73,8 @@ final class FaultClient extends Client
 $client = str_contains($job, '_') && ! str_starts_with($job, 'check_')
     ? new FaultClient(redisClient('predis')->getConnection(), ['prefix' => 'workers:'])
     : redisClient($argv[5], 'workers:');
-$s = new RedisStore($client, new RedisStoreOptions($prefix, maxFilters: $job === 'quota' ? 1 : 128));
+$native = ($argv[6] ?? '') === 'native';
+$s = $native ? new RedisBloomStore($client, new RedisBloomStoreOptions($prefix, maxFilters: $job === 'quota' ? 1 : 128)) : new RedisStore($client, new RedisStoreOptions($prefix, maxFilters: $job === 'quota' ? 1 : 128));
 $n = new FilterName('users');
 $cfg = new FilterOptions(['capacity' => 30000 + ($job === 'mixed' ? $id % 2 : 0)]);
 $seed = range(2000, 2049);
@@ -105,11 +108,13 @@ try {
         $start = hrtime(true);
         for ($i = 0; $i < 1600; $i += 50) {
             while (! file_exists("$root/ack$i")) {
-                ensure($f->mightContain(2000) && hrtime(true) - $start < 18000000000);
+                ensure($f->mightContain(2000) && hrtime(true) - $start < (getenv('BLOOM_REDIS_EMULATED') ? 90000000000 : 18000000000));
                 usleep(3000);
             }
             ensure(! in_array(false, $f->mightContainMany(range($i, $i + 49)), true));
         }
+    } elseif ($job === 'contend') {
+        $s->rebuild($n, $new);
     } elseif ($job === 'race') {
         $s->rebuild($n, (function () use ($new) {
             gate('held');
@@ -139,10 +144,23 @@ try {
             if (str_ends_with($job, '_extra')) {
                 array_push($values, ...$more);
             }
-            $s->verifyScope();
+            if (! $native) {
+                $s->verifyScope();
+            }
             $s->verify($n);
             $f = $s->open($n);
             ensure(! in_array(false, $f->mightContainMany($values), true));
+            if ($native) {
+                $info = $f->nativeInfo();
+                ensure($info->requested == $cfg && $info->items <= count($values) && ($values === [] ? $info->items === 0 : $info->items > 0));
+                $physical = 'workers:'.$s->options->root.':users:data:'.$info->generation;
+                ensure(redisClient()->executeRaw(['BF.CARD', $physical]) === $info->items);
+                if ($state === 'union') {
+                    file_put_contents("$root/counters", json_encode(['items' => $info->items, 'capacity' => $info->capacity, 'filters' => $info->subfilters], JSON_THROW_ON_ERROR));
+                    ensure(! in_array(false, $s->open(new FilterName('other'))->mightContainMany(range(1, 400)), true));
+                }
+                exit('ok');
+            }
             $ref = StandardBloomFilter::create($n, $cfg);
             $ref->addMany($values);
             ensure($f->info()->options == $cfg);
@@ -155,11 +173,11 @@ try {
         }
     } else {
         [$op,$event] = explode('_', $job);
-        $client->target = $op;
+        $client->target = $native && $op === 'replace' ? 'commit' : $op;
         $client->event = $event;
         try {
             match ($op) {
-                'create' => $s->create($n, $cfg),'add' => $s->open($n)->addMany($new),'replace' => $s->rebuild($n, $new),'delete' => $s->delete($n)
+                'create' => $s->create($n, $cfg),'add' => $s->open($n)->addMany($new),'begin','fill','replace' => $s->rebuild($n, $new),'delete' => $s->delete($n)
             };
             ensure(false);
         } catch (StorageFailure $e) {
@@ -168,5 +186,8 @@ try {
     }
     echo 'ok';
 } catch (BloomException $e) {
+    if ($e instanceof StorageFailure) {
+        fwrite(STDERR, $e->getMessage());
+    }
     echo (new ReflectionClass($e))->getShortName();
 }

@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- BLOOM-008 adds optional standard Redis bitmap storage and reserves the redis implementation identifier. Rename any custom factory using that identifier before upgrading. Native RedisBloom remains planned.
+- BLOOM-009 adds the optional native redisbloom implementation. R1 verifies Linux Redis 8.2.3 with Bloom 8.2.8, recovers interrupted claims, recognizes explicit capacity replies and renews active rebuild leases. Rename custom factories using redisbloom before upgrading. Existing published configuration remains valid.
+
+- BLOOM-008 adds optional standard Redis bitmap storage and reserves the redis implementation identifier. Rename any custom factory using that identifier before upgrading.
 
 - BLOOM-007-R2 restores SQLite UTF-16LE and UTF-16BE reads for existing database-v1 metadata while retaining bounded transfers. No migration is needed.
 

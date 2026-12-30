@@ -6,6 +6,8 @@ use Predis\Response\ServerException;
 use SunnyNath\Bloom\Core\Exceptions\CorruptFilter;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
+use SunnyNath\Bloom\Drivers\RedisBloom\RedisBloomStore;
+use SunnyNath\Bloom\Drivers\RedisBloom\RedisBloomStoreOptions;
 
 require __DIR__.'/bootstrap.php';
 
@@ -15,11 +17,12 @@ $client = redisClient();
 $memory = $client->info('memory');
 ensure((int) $memory['Memory']['maxmemory'] === 33554432 && $memory['Memory']['maxmemory_policy'] === 'volatile-ttl');
 ensure($client->dbsize() === 0);
-$store = redisStore();
+$native = ($argv[1] ?? '') === 'redisbloom';
+$store = $native ? new RedisBloomStore($client, new RedisBloomStoreOptions(bin2hex(random_bytes(8)))) : redisStore();
 $name = new FilterName('eviction');
 $handle = $store->create($name);
 $handle->add('retained');
-$key = $store->options->key();
+$key = $native ? $store->options->root.':eviction:data:'.$handle->nativeInfo()->generation : $store->options->key();
 $client->expire($key, 3600);
 rejects(CorruptFilter::class, fn () => $handle->check('retained'));
 $before = (int) $client->info('stats')['Stats']['evicted_keys'];
@@ -37,5 +40,12 @@ for ($j = 0; $j < $i; $j++) {
     $client->del($key.':pressure:'.$j);
 }
 ensure(! $client->exists($key) && (int) $client->info('stats')['Stats']['evicted_keys'] > $before);
-rejects(StaleFilterHandle::class, fn () => $handle->check('retained'));
+if ($native) {
+    rejects(CorruptFilter::class, fn () => $handle->check('retained'));
+    rejects(CorruptFilter::class, fn () => $handle->add(1));
+    rejects(CorruptFilter::class, fn () => $store->getOrCreate($name));
+    ensure(! $client->exists($key));
+} else {
+    rejects(StaleFilterHandle::class, fn () => $handle->check('retained'));
+}
 echo "Real isolated eviction detected, stale handle refused\n";

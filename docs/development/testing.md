@@ -142,3 +142,44 @@ php tests/Redis/laravel.php 12 phpredis
 ```
 
 Prepare the corresponding Laravel consumer first for the last two commands. Substitute 10, 11 or 13 for the other consumers. Run tests/Redis/eviction.php only on a separate empty private server configured with 32 MiB maxmemory and volatile-ttl, with BLOOM_REDIS_EVICTION_TEST=private. It deliberately creates memory pressure. Never run these tests on a shared endpoint. See the Redis workflow for the Linux job.
+
+## Native RedisBloom
+
+Use the same isolated loopback client setup as the standard Redis tests. Use php tests/RedisBloom/absence.php only on a server without Bloom commands. For positive integration use a separate empty disposable native server. The fault harness deliberately leaves partial state. Discard the private server afterwards. Never point it at application data.
+
+```sh
+php tests/RedisBloom/preflight.php
+php tests/RedisBloom/engine.php
+for suite in responses ownership damage scaling leases fencing; do php "tests/RedisBloom/$suite.php"; done
+python3 tests/RedisBloom/reference_regression.py
+php vendor/bin/phpunit tests/RedisBloom/RedisBloomStoreContractTest.php
+BLOOM_REDIS_CLIENT=phpredis php vendor/bin/phpunit tests/RedisBloom/RedisBloomStoreContractTest.php
+php tests/RedisBloom/faults.php
+python -u tests/Redis/process.py --native
+php tests/Redis/laravel.php 12 predis redisbloom
+php tests/Redis/laravel.php 12 phpredis redisbloom
+php tests/RedisBloom/accuracy.php
+php tests/RedisBloom/cost.php
+```
+
+Prepare the matching disposable Laravel consumers first. The native workflow pairs PHP 8.2–8.5 with Laravel 10–13. The preflight records sanitized INFO and runs actual commands, including binary membership, fixed saturation and expansion. The process harness separates Predis faults from native-extension and mixed concurrency. For the much longer two-seed study use php tests/RedisBloom/accuracy.php --full. The maximum load exceeds three million submissions. Run on dedicated infrastructure. Use php tests/RedisBloom/cost.php --portable to measure just the comparison drivers. Measure command counters only without competing traffic.
+
+### Disposable Linux run
+
+From a clean checkout on a Linux Docker host with PHP 8.4 CLI, PhpRedis 6.2, PDO SQLite, the Composer platform requirements, Composer 2, Python 3, OpenSSL and GNU timeout, run the following. The script installs development dependencies locally, prepares a disposable Laravel consumer and removes only the containers it starts. Docker is optional for package users. Set LARAVEL_MAJOR to choose another compatible consumer.
+
+```sh
+bash tests/RedisBloom/run.sh
+# Extended study on dedicated hardware
+bash tests/RedisBloom/run.sh --full
+```
+
+The runner uses random loopback ports and temporary authentication. Keep it on disposable infrastructure. The ownership suite temporarily creates one scope-limited ACL user. The eviction suite requires a fresh 32 MiB volatile-ttl instance and explicit private opt-in. The normal server runs with persistence disabled. Discard all test data after the run. For additional RESP3 diagnostics install redis==6.4.0 in a Python virtual environment and run tests/RedisBloom/protocol.py against the private positive service with the same environment. The native GitHub workflow runs this check and saves diagnostics. Manual dispatch selects the extended study. The PHP package requires neither Python nor Docker.
+
+### Accuracy interpretation
+
+The default study has 108 rows, one fixed seed and 100,000 disjoint probes per row. Extended mode uses two seeds, five capacities through one million and 500,000 probes on each of 360 rows. Both feed the same mixed integers, strings and binary values to native and portable filters. Load is cumulative. Probe sets repeat across loads so rows are dependent. The portable comparison above capacity is a stress result.
+
+Report two-sided Wilson score limits with z = 4.5. Under a normal approximation, the two-sided tail is about 0.0000068 per row and the union bound across 360 rows is about 0.00245. Small expected counts, deterministic inputs and dependent hashes limit calibration. Treat these as regression diagnostics. Zero observed positives retains a positive upper limit. Neither study validates a 1e-9 rate.
+
+For a fixed filter the diagnostic budget B is the requested target. For k scalable subfilters use target × (1 − 2⁻ᵏ), assuming successive half budgets. Warn when the lower bound exceeds B. Fail when it exceeds min(0.25, (2 + 2 × min(submitted / initial, 1)) × B + 0.12 × k / initial). This intentionally broad engineering tolerance grows with occupancy and allows extra variation from small rounded allocations. It is a prespecified heuristic for these three study probabilities. Any retained miss, positive on empty or entirely positive row fails regardless of interval. The CSV records the verdict before a hard failure stops the process. Independent quadratic roots in reference_regression.py check the interval fixtures.

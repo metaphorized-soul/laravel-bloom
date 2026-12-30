@@ -7,10 +7,11 @@ import os
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
-php = sys.argv[1] if len(sys.argv) > 1 else "php"
+php = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "--native" else "php"
 command = [php]
 if os.getenv("BLOOM_REDIS_EXT"):
     command.extend(["-d", "extension=" + os.environ["BLOOM_REDIS_EXT"]])
+native = "--native" in sys.argv
 start = monotonic()
 children = []
 
@@ -34,7 +35,7 @@ def launch(*jobs):
         client = mode
         if mode == "mixed":
             client = "phpredis" if (len(children) % 2) else "predis"
-        child = Popen([*command, "tests/Redis/worker.php", str(root), prefix, job, str(i), client],
+        child = Popen([*command, "tests/Redis/worker.php", str(root), prefix, job, str(i), client, "native" if native else "bitmap"],
                       stdout=PIPE, stderr=PIPE, text=True)
         children.append(child)
         procs.append(child)
@@ -47,8 +48,8 @@ def launch(*jobs):
 def finish(procs, expected=None):
     results = []
     for child in procs:
-        out, err = child.communicate(timeout=30)
-        assert child.returncode == 0, (out, err)
+        out, err = child.communicate(timeout=120 if os.getenv("BLOOM_REDIS_EMULATED") else 30)
+        assert child.returncode == 0 and not err, (out, err)
         results.append(out.strip())
     assert sorted(results) == sorted(expected or ["ok"] * len(procs)), results
     return results
@@ -84,6 +85,9 @@ def suite():
     run(*["writer"]*4,"duplicate","duplicate","reader","reader","different")
     print("1600 distinct plus duplicate writers, readers and different filter",round(monotonic()-start_group,3))
     run("check_union")
+    if native:
+        assert len(list(root.glob("ack*"))) == 32
+        print("32 acknowledged blocks, 1600 values, union verified", (root/"counters").read_text())
     for action,state in [("add","both"),("seed","old"),("clear","empty"),("delete","absent"),("recreate","empty")]:
         setup()
         held = launch("race" if action!="recreate" else "watch")
@@ -94,17 +98,27 @@ def suite():
         finish(held,["LifecycleConflict" if action!="recreate" else "StaleFilterHandle"])
         run("check_"+state)
     setup()
-    held=launch("race","race")
-    wait("held0")
-    wait("held1")
-    (root/"goheld").touch()
-    finish(held,["ok","LifecycleConflict"])
+    if native:
+        held = launch("race")
+        wait("held0")
+        run("contend", expected=["LifecycleConflict"])
+        (root/"goheld").touch()
+        finish(held)
+    else:
+        held=launch("race","race")
+        wait("held0")
+        wait("held1")
+        (root/"goheld").touch()
+        finish(held,["ok","LifecycleConflict"])
     run("check_new")
-    print("exact union, stale writer and competing rebuilds OK")
+    print("retained union, stale writer and competing rebuilds OK")
     if mode != "predis":
         return
-    for op, committed in [("create","empty"),("add","both"),("replace","new"),("delete","absent")]:
-        for event in ["killBefore","killAfter","throwBefore","throwAfter","script"]:
+    cases = [("create","empty"),("add","both"),("replace","new"),("delete","absent")]
+    if native:
+        cases.extend([("begin","old"),("fill","old")])
+    for op, committed in cases:
+        for event in ["killBefore","killAfter","throwBefore","throwAfter"] + ([] if native else ["script"]):
             setup(op!="create")
             child,=launch(op+"_"+event)
             if event.startswith("kill"):
