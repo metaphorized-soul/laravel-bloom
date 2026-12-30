@@ -6,6 +6,7 @@ namespace SunnyNath\Bloom\Laravel;
 
 use Closure;
 use Illuminate\Contracts\Foundation\Application;
+use SunnyNath\Bloom\Core\Contracts\CountingFilter;
 use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
@@ -63,6 +64,17 @@ final class BloomManager
     private function forName(mixed $name): BloomStore
     {
         return $this->driver($this->config->route(new FilterName($name)));
+    }
+
+    /** @param array<array-key,mixed> $options */
+    public function createCounting(mixed $name, array $options = []): CountingFilter
+    {
+        $key = $this->config->route(new FilterName($name));
+        if (in_array($this->config->driver($key)['driver'], ['redisbloom', 'redis', 'database', 'file'], true)) {
+            throw new UnsupportedCapability('Counting creation is unavailable on persistent stores.');
+        }
+
+        return $this->driver($key)->createCounting($name, $options);
     }
 
     /** @param array<array-key,mixed> $options */

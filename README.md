@@ -13,6 +13,31 @@ $possible = Bloom::filter('users')->mightContain('john@example.com');
 
 Memory membership lasts within one application scope. [Named declarations](docs/architecture/laravel-configuration.md) supply settings only.
 
+## Counting filters
+
+Choose a counting filter when an authoritative source tracks outstanding occurrences and you need individual removal. Keep standard filters for compact add-only membership. Use scalable filters for uncertain growth without removals.
+
+**Never authorize removal with a positive Bloom lookup.** Removing a false positive can erase a real member. Confirm the exact typed occurrence, its current generation and all prior outcomes independently.
+
+```php
+use SunnyNath\Bloom\Core\Algorithms\CountingBloomFilter;
+use SunnyNath\Bloom\Core\ValueObjects\CountingFilterOptions;
+use SunnyNath\Bloom\Core\ValueObjects\FilterName;
+
+$options = new CountingFilterOptions(['capacity' => 10000, 'counter_bits' => 8]);
+$filter = CountingBloomFilter::create(new FilterName('users'), $options);
+$filter->add('alice');
+$filter->add('alice');
+// This scope owns both successful insertions and has consumed neither.
+$filter->removeKnownPresent('alice');
+assert($filter->mightContain('alice'));
+assert($filter->countingStatistics()->occurrences === 1);
+```
+
+In Laravel use `Bloom::driver('memory')->createCounting('users', ['capacity' => 10000])` or `Bloom::createCounting('users')` with a memory route. Memory ends with the store scope. Persistent drivers refuse creation. Rebuild from every outstanding occurrence, including duplicates.
+
+Widths of 4, 8 and 16 bits allow 15, 255 and 65535 contributions per position. At a fixed shape, the packed cost is approximately the width times standard bitmap storage. Overflow and numerical underflow throw before changing the item. See [counting, limits and probability](docs/architecture/counting.md).
+
 ## Portable scalable filters
 
 Choose this opt-in engine when the eventual item count is uncertain. It keeps earlier layers and adds a larger, tighter bitmap when needed. Standard creation and native RedisBloom scaling stay separate. Memory, local files, SQL and ordinary Redis support portable scaling. Persistent stores reserve space at creation. See [deployment, sizing and recovery](docs/architecture/scalable-persistence.md).

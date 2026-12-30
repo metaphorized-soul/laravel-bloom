@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SunnyNath\Bloom\Laravel\Facades;
 
 use Illuminate\Support\Facades\Facade;
+use SunnyNath\Bloom\Core\Contracts\CountingFilter;
 use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Laravel\BloomManager;
 use SunnyNath\Bloom\Laravel\BloomStore;
@@ -12,6 +13,7 @@ use SunnyNath\Bloom\Laravel\BloomStore;
 /**
  * @method static BloomStore driver(string $name)
  * @method static BloomStore defaultStore()
+ * @method static CountingFilter createCounting(string $name, array<string,mixed> $options = [])
  * @method static Filter createScalable(string $name, array<string,mixed> $options = [])
  * @method static Filter create(string $name, array<string,mixed> $options = [])
  * @method static Filter getOrCreate(string $name, array<string,mixed> $options = [])

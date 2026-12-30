@@ -24,6 +24,10 @@ case "$1" in
  smoke) php -n tests/standalone.php; composer test;;
  core)
  python3 tools/integration/test_audit.py
+ php -n tests/Counting/reference.php
+ php -n tests/Counting/state.php
+ php -n -d memory_limit=14M tests/Counting/memory.php
+ if [[ $(php -r 'echo PHP_MINOR_VERSION;') == 4 ]]; then php -n tests/Counting/study.php; fi
  php -n tests/Scalable/layout.php
  php -n tests/Scalable/reference.php
  php -n -d memory_limit=10M tests/Scalable/memory.php

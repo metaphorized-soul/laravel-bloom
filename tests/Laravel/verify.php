@@ -110,6 +110,25 @@ try {
     }
     verify($app->make(FilterStore::class) === $manager->defaultStore()->store());
     verify($manager->driver('memory') === Bloom::driver('memory'));
+    foreach (['file', 'database', 'redis', 'redisbloom'] as $key) {
+        if (! isset($config['drivers'][$key])) {
+            continue;
+        }
+        $settings = $config;
+        $settings['default'] = $key;
+        $unsupported = new BloomManager($app, $app->make(DriverRegistry::class), new Configuration($settings));
+        rejects(UnsupportedCapability::class, fn () => $unsupported->createCounting('unsupported'));
+    }
+    $counting = Bloom::createCounting('counter', ['counter_bits' => 4]);
+    $counting->addMany([1, 1]);
+    $counting->removeKnownPresent(1);
+    verify($manager->driver('memory')->open('counter')->mightContain(1));
+    $console = $app->make(Kernel::class);
+    verify($console->call('bloom:info', ['name' => 'counter', '--json' => true]) === 0);
+    $row = json_decode($console->output(), true, flags: JSON_THROW_ON_ERROR)['data'];
+    verify($row['type'] === 'counting' && $row['occurrences'] === 1 && $row['counter_bits'] === 4 && $row['requested_capacity'] === $config['defaults']['capacity']);
+    Bloom::delete('counter');
+    rejects(StaleFilterHandle::class, fn () => $counting->removeKnownPresent(1));
     $layered = Bloom::createScalable('layered', ['capacity' => 1]);
     $layered->addMany(range(1, 10));
     verify($manager->driver('memory')->open('layered')->mightContain(10));
@@ -174,6 +193,7 @@ try {
         });
         verify($calls === 0);
         $custom = Bloom::driver('custom');
+        rejects(UnsupportedCapability::class, fn () => $custom->createCounting('no'));
         rejects(UnsupportedCapability::class, fn () => $custom->createScalable('no'));
         $custom->create('abc')->add('x');
         verify(Bloom::driver('custom')->open('abc')->mightContain('x') && $calls === 1);

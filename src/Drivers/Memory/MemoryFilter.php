@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SunnyNath\Bloom\Drivers\Memory;
 
+use SunnyNath\Bloom\Core\Algorithms\CountingBloomFilter;
 use SunnyNath\Bloom\Core\Algorithms\ScalableBloomFilter;
 use SunnyNath\Bloom\Core\Algorithms\StandardBloomFilter;
 use SunnyNath\Bloom\Core\Contracts\Filter;
@@ -12,12 +13,13 @@ use SunnyNath\Bloom\Core\Enums\Membership;
 use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
+use SunnyNath\Bloom\Core\ValueObjects\CountingFilterStatistics;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
 use SunnyNath\Bloom\Core\ValueObjects\FilterStatistics;
 use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterStatistics;
 use WeakReference;
 
-final readonly class MemoryFilter implements Filter
+readonly class MemoryFilter implements Filter
 {
     /** @var WeakReference<MemoryGeneration> */
     private WeakReference $generation;
@@ -26,7 +28,7 @@ final readonly class MemoryFilter implements Filter
     private WeakReference $owner;
 
     /** @internal */
-    public function __construct(MemoryStore $store, MemoryGeneration $generation)
+    final public function __construct(MemoryStore $store, MemoryGeneration $generation)
     {
         $this->generation = WeakReference::create($generation);
         $this->owner = WeakReference::create($store);
@@ -58,7 +60,26 @@ final readonly class MemoryFilter implements Filter
         return $generation;
     }
 
-    private function engine(bool $write = false): StandardBloomFilter|ScalableBloomFilter
+    final protected function decrement(mixed $value): void
+    {
+        $engine = $this->engine(true);
+        if (! $engine instanceof CountingBloomFilter) {
+            throw new UnsupportedCapability;
+        }
+        $engine->removeKnownPresent($value);
+    }
+
+    final protected function counterStats(): CountingFilterStatistics
+    {
+        $engine = $this->engine();
+        if (! $engine instanceof CountingBloomFilter) {
+            throw new UnsupportedCapability;
+        }
+
+        return $engine->countingStatistics();
+    }
+
+    private function engine(bool $write = false): StandardBloomFilter|ScalableBloomFilter|CountingBloomFilter
     {
         return $this->current($write)->engine ?? throw new StaleFilterHandle('Generation retired.');
     }
@@ -91,6 +112,9 @@ final readonly class MemoryFilter implements Filter
     public function statistics(): FilterStatistics
     {
         $engine = $this->engine();
+        if ($engine instanceof CountingBloomFilter) {
+            throw new UnsupportedCapability('Use countingStatistics for counting filters.');
+        }
         if ($engine instanceof ScalableBloomFilter) {
             throw new UnsupportedCapability('Use scalableStatistics for layered filters.');
         }

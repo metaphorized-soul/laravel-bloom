@@ -53,7 +53,7 @@ $a->delete($name);
 var_dump($a->exists($name)); // false
 ```
 
-info() advertises Clear, Delete and Rebuild on the store. Remove remains unsupported. statistics() returns immutable portable dimensions, occupancy, conditional probability and compatibility identifiers. Memory handles expose no binary snapshot or mutable engine. Direct filters keep their original capabilities.
+info() advertises Clear, Delete and Rebuild on the store. Only [counting handles](counting.md) support Remove through removeKnownPresent. statistics() returns immutable portable dimensions, occupancy, conditional probability and compatibility identifiers. Memory handles expose no binary snapshot or mutable engine. Direct filters keep their original capabilities.
 
 ## Lifetime
 

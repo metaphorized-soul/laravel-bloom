@@ -6,6 +6,7 @@ namespace SunnyNath\Bloom\Laravel\Console;
 
 use Illuminate\Console\Command;
 use SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle;
+use SunnyNath\Bloom\Core\Contracts\CountingFilter;
 use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Enums\Insertion;
 use SunnyNath\Bloom\Core\Enums\Membership;
@@ -254,7 +255,11 @@ final class BloomCommand extends Command
 
             return $data + ['type' => 'scalable', 'capacity' => $stats->capacity, 'growth_factor' => $o->growthFactor, 'tightening_ratio' => $o->tighteningRatio, 'active_layer' => $stats->activeLayer, 'max_layers' => $o->maxLayers, 'max_bytes' => $o->maxBytes, 'max_layer_bytes' => $o->maxLayerBytes, 'remaining_bytes' => $stats->remainingBytes, 'saturated' => $stats->saturated, 'estimated_at_capacity' => $stats->estimatedAtCapacity, 'profile' => 'sbf-layer-v1', 'layer_count' => count($stats->layers), 'bitmap_bytes' => $stats->bytes, 'fill_ratio' => $stats->occupancy, 'estimated_current' => $stats->estimatedRate, 'allocated_rate' => $stats->allocatedRate, 'changes' => $stats->changes];
         }
-        if ($filter instanceof RedisBloomFilter) {
+        if ($filter instanceof CountingFilter) {
+            $stats = $filter->countingStatistics();
+            $o = $stats->options;
+            $data += ['type' => 'counting', 'counter_bits' => $o->counterBits, 'counter_bytes' => $o->byteCount, 'positions' => $o->dimensions->bitCount, 'hashes' => $o->dimensions->hashCount, 'max_bytes' => $o->maxBytes, 'maximum_counter' => $o->maximum, 'nonzero' => $stats->nonzero, 'zero' => $stats->zero, 'saturated_counters' => $stats->saturated, 'maximum_observed' => $stats->maximumObserved, 'occurrences' => $stats->occurrences, 'counter_sum' => $stats->sum, 'occupancy' => $stats->occupancy, 'conditional_error_rate' => $stats->conditionalErrorRate, 'design_error_rate' => $o->dimensions->estimatedErrorRate];
+        } elseif ($filter instanceof RedisBloomFilter) {
             $native = $filter->nativeInfo();
             $data += ['type' => 'native', 'native_capacity' => $native->capacity, 'native_bytes' => $native->bytes, 'native_items' => $native->items, 'subfilters' => $native->subfilters, 'expansion' => $native->expansion];
         } elseif ($filter instanceof MemoryFilter || $filter instanceof FileFilter || $filter instanceof DatabaseFilter || $filter instanceof RedisFilter) {

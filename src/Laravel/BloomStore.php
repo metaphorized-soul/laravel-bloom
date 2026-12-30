@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SunnyNath\Bloom\Laravel;
 
 use SunnyNath\Bloom\Core\Contracts\ClearFilter;
+use SunnyNath\Bloom\Core\Contracts\CountingCreation;
+use SunnyNath\Bloom\Core\Contracts\CountingFilter;
 use SunnyNath\Bloom\Core\Contracts\DeleteFilter;
 use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
@@ -12,6 +14,7 @@ use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Contracts\RebuildFilter;
 use SunnyNath\Bloom\Core\Contracts\ScalableCreation;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
+use SunnyNath\Bloom\Core\ValueObjects\CountingFilterOptions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterOptions;
 
@@ -22,6 +25,18 @@ final readonly class BloomStore
     public function store(): FilterStore
     {
         return $this->store;
+    }
+
+    /** @param array<array-key,mixed> $options */
+    public function createCounting(mixed $name, array $options = []): CountingFilter
+    {
+        if (! $this->store instanceof CountingCreation) {
+            throw new UnsupportedCapability('Counting creation is unavailable on this store.');
+        }
+        $n = new FilterName($name);
+        $defaults = $this->config->options($n, []);
+
+        return $this->store->createCounting($n, new CountingFilterOptions($options + ['capacity' => $defaults->capacity, 'error_rate' => $defaults->errorRate]));
     }
 
     /** @param array<array-key,mixed> $options */

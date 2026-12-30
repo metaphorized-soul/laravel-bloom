@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace SunnyNath\Bloom\Drivers\Memory;
 
+use SunnyNath\Bloom\Core\Algorithms\CountingBloomFilter;
 use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
 use SunnyNath\Bloom\Core\Algorithms\ScalableBloomFilter;
 use SunnyNath\Bloom\Core\Algorithms\ScalableFilterSizer;
 use SunnyNath\Bloom\Core\Algorithms\StandardBloomFilter;
 use SunnyNath\Bloom\Core\Contracts\ClearFilter;
 use SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle;
+use SunnyNath\Bloom\Core\Contracts\CountingCreation;
 use SunnyNath\Bloom\Core\Contracts\DeleteFilter;
 use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
@@ -24,11 +26,12 @@ use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
 use SunnyNath\Bloom\Core\Exceptions\MemoryLimitExceeded;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
+use SunnyNath\Bloom\Core\ValueObjects\CountingFilterOptions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterOptions;
 
-final class MemoryStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter, ScalableCreation
+final class MemoryStore implements ClearFilter, ConditionalLifecycle, CountingCreation, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter, ScalableCreation
 {
     /** @var array<string,MemoryGeneration> */
     private array $registry = [];
@@ -109,7 +112,22 @@ final class MemoryStore implements ClearFilter, ConditionalLifecycle, DeleteFilt
         return $this->publish($name, $options);
     }
 
-    private function publish(FilterName $name, FilterOptions|ScalableFilterOptions $options): MemoryFilter
+    public function createCounting(FilterName $name, CountingFilterOptions $options = new CountingFilterOptions): CountingMemoryFilter
+    {
+        $handle = $this->publish($name, $options);
+        if (! $handle instanceof CountingMemoryFilter) {
+            throw new \LogicException;
+        }
+
+        return $handle;
+    }
+
+    private function handle(MemoryGeneration $generation): MemoryFilter
+    {
+        return $generation->engine instanceof CountingBloomFilter ? new CountingMemoryFilter($this, $generation) : new MemoryFilter($this, $generation);
+    }
+
+    private function publish(FilterName $name, FilterOptions|ScalableFilterOptions|CountingFilterOptions $options): MemoryFilter
     {
         if ($this->exists($name)) {
             throw new FilterAlreadyExists('Filter already exists. Use open to share it.');
@@ -117,12 +135,14 @@ final class MemoryStore implements ClearFilter, ConditionalLifecycle, DeleteFilt
         if ($this->count() >= $this->limits->maxFilters) {
             throw new MemoryLimitExceeded('Store has reached maxFilters.');
         }
-        $bytes = ($options instanceof ScalableFilterOptions ? ScalableFilterSizer::layer($options, 0) : FilterSizer::calculate($options))->byteCount;
+        $bytes = $options instanceof CountingFilterOptions ? $options->byteCount : ($options instanceof ScalableFilterOptions ? ScalableFilterSizer::layer($options, 0) : FilterSizer::calculate($options))->byteCount;
         $this->reserve($bytes);
         try {
-            $engine = $options instanceof ScalableFilterOptions ? ScalableBloomFilter::create($name, $options) : StandardBloomFilter::create($name, $options, $this->limits->maxFilterBytes);
+            $engine = match (true) {
+                $options instanceof CountingFilterOptions => CountingBloomFilter::create($name, $options),$options instanceof ScalableFilterOptions => ScalableBloomFilter::create($name, $options),default => StandardBloomFilter::create($name, $options, $this->limits->maxFilterBytes)
+            };
             $generation = new MemoryGeneration($engine, $bytes);
-            $handle = new MemoryFilter($this, $generation);
+            $handle = $this->handle($generation);
             // First-use autoloaders can re-enter this store during construction.
             if ($this->exists($name) || $this->count() >= $this->limits->maxFilters) {
                 throw new LifecycleConflict('Registry changed during creation. Resolve the name again.');
@@ -138,7 +158,7 @@ final class MemoryStore implements ClearFilter, ConditionalLifecycle, DeleteFilt
 
     public function open(FilterName $name): MemoryFilter
     {
-        return new MemoryFilter($this, $this->resolve($name));
+        return $this->handle($this->resolve($name));
     }
 
     public function getOrCreate(FilterName $name, FilterOptions $options = new FilterOptions): MemoryFilter
@@ -148,7 +168,7 @@ final class MemoryStore implements ClearFilter, ConditionalLifecycle, DeleteFilt
         }
         $generation = $this->resolve($name);
         $current = $generation->info->options;
-        if ($generation->engine instanceof ScalableBloomFilter || $current->capacity !== $options->capacity || $current->errorRate !== $options->errorRate) {
+        if (! $generation->engine instanceof StandardBloomFilter || $current->capacity !== $options->capacity || $current->errorRate !== $options->errorRate) {
             throw new IncompatibleConfiguration('Existing capacity or error_rate differs. Open it or use a different name.');
         }
 
@@ -197,7 +217,9 @@ final class MemoryStore implements ClearFilter, ConditionalLifecycle, DeleteFilt
         $this->reserve($bytes);
         $current->replacing = true;
         try {
-            $next = $scalable !== null ? ScalableBloomFilter::create($name, $scalable) : StandardBloomFilter::create($current->info->name, $current->info->options, $this->limits->maxFilterBytes);
+            $next = match (true) {
+                $current->engine instanceof CountingBloomFilter => CountingBloomFilter::create($name, $current->engine->options),$scalable !== null => ScalableBloomFilter::create($name, $scalable),default => StandardBloomFilter::create($name, $current->info->options, $this->limits->maxFilterBytes)
+            };
             foreach ($values as $value) {
                 if ($next instanceof ScalableBloomFilter) {
                     $next->addWithin($value, $this->available($bytes));
@@ -241,7 +263,7 @@ final class MemoryStore implements ClearFilter, ConditionalLifecycle, DeleteFilt
 
     private function original(Filter $filter): MemoryGeneration
     {
-        if (! $filter instanceof MemoryFilter) {
+        if (! $filter instanceof MemoryFilter || ! in_array($filter::class, [MemoryFilter::class, CountingMemoryFilter::class], true)) {
             throw new StaleFilterHandle;
         }
         // Each publication owns a distinct immutable FilterInfo instance.

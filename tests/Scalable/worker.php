@@ -207,7 +207,11 @@ if ($action === 'init') {
                             $stats = $monitor->executeRaw(['INFO', 'commandstats']);
                             if (preg_match('/^cmdstat_evalsha:(.*)$/mi', $stats, $line)
                                 && preg_match('/\bcalls=(\d+)/', $line[1], $calls)
-                                && preg_match('/\busec=(\d+)/', $line[1], $time)) {
+                                && preg_match('/\busec=(-?\d+)/', $line[1], $time)) {
+                                if ((int) $time[1] < 0) {
+                                    echo "Negative Redis cumulative timing $line[0]\n";
+                                }
+
                                 return [(int) $calls[1], (int) $time[1]];
                             }
                             echo 'Unexpected command statistics '.json_encode($stats)."\n";
