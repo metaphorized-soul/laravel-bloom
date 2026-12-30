@@ -9,6 +9,7 @@ use SunnyNath\Bloom\Core\Encoding\TypedValueEncoder;
 use SunnyNath\Bloom\Core\Enums\Capability;
 use SunnyNath\Bloom\Core\Enums\Insertion;
 use SunnyNath\Bloom\Core\Enums\Membership;
+use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
 use SunnyNath\Bloom\Core\Hashing\IndexedHashGenerator;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
@@ -120,5 +121,15 @@ final readonly class RedisFilter implements Filter
     public function mightContainMany(iterable $values): array
     {
         return array_map(static fn (Membership $m) => $m->mightContain(), $this->checkMany($values));
+    }
+
+    /** @internal */
+    public function originalFor(RedisConnection $owner): RedisManifest
+    {
+        if ($this->connection !== $owner) {
+            throw new StaleFilterHandle;
+        }
+
+        return $this->original;
     }
 }

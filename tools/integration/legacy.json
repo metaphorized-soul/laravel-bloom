@@ -1,0 +1,106 @@
+{
+  "10": {
+    "sha256": "3c4e22429f8dc0ace3b35290f631609eaf77c016aa06704bd038f2451cbf34a5",
+    "advisories": {
+      "laravel/framework": [
+        "PKSA-16fm-tg19-kz9f",
+        "PKSA-273f-gxck-7gpy",
+        "PKSA-2jm5-zg8t-gmsk",
+        "PKSA-3hwq-8887-7jyg",
+        "PKSA-3x2y-3rbt-8qtd",
+        "PKSA-4wqj-2k6d-zyg3",
+        "PKSA-4zx3-v5y3-4kd2",
+        "PKSA-5dj2-fd25-jhbd",
+        "PKSA-6gnv-zb3x-x4nv",
+        "PKSA-72qz-99bg-gc1h",
+        "PKSA-7567-ypy7-f3yn",
+        "PKSA-7fhc-d1t3-wccc",
+        "PKSA-8xww-thk8-8pd2",
+        "PKSA-9k58-88tz-n56v",
+        "PKSA-c3qv-pyjx-rn63",
+        "PKSA-ckqv-7yzv-gvdp",
+        "PKSA-d5tc-s1qs-h781",
+        "PKSA-gzfy-jkc7-87gz",
+        "PKSA-h3t8-9js4-fnmt",
+        "PKSA-m5cs-t1y6-qpcs",
+        "PKSA-mdq4-51ck-6kdq",
+        "PKSA-nbbk-znnv-3y2b",
+        "PKSA-nrwf-drgv-dtyn",
+        "PKSA-qvhs-ry2j-51w5",
+        "PKSA-sgm8-1xcp-bj7c",
+        "PKSA-sr9t-nhyt-2gqs",
+        "PKSA-t3j2-z489-s8s7",
+        "PKSA-ttj4-387d-f4dg",
+        "PKSA-wc5q-4dzj-9kcd",
+        "PKSA-xdzw-wz88-g4fr",
+        "PKSA-xggw-63vc-6cjz",
+        "PKSA-yxbx-3c9s-cjt9",
+        "PKSA-z7tc-rpn4-1cc2",
+        "PKSA-zqv1-wb2k-m778",
+        "PKSA-zz6c-99qn-3hnd"
+      ],
+      "laravel/serializable-closure": [
+        "PKSA-tncg-n8t3-8p29"
+      ],
+      "nesbot/carbon": [
+        "PKSA-4m8w-st5d-6d84",
+        "PKSA-b3p7-s4gx-q5h5",
+        "PKSA-f7y1-63y2-26n7",
+        "PKSA-nd2j-dhbc-377c"
+      ]
+    }
+  },
+  "11": {
+    "sha256": "f808bd017ad8d985c72d707b3dfc6ff772772fbaa7f423462e9499f2c083e16a",
+    "advisories": {
+      "laravel/framework": [
+        "PKSA-16fm-tg19-kz9f",
+        "PKSA-273f-gxck-7gpy",
+        "PKSA-2jm5-zg8t-gmsk",
+        "PKSA-3hwq-8887-7jyg",
+        "PKSA-3x2y-3rbt-8qtd",
+        "PKSA-4wqj-2k6d-zyg3",
+        "PKSA-4zx3-v5y3-4kd2",
+        "PKSA-5dj2-fd25-jhbd",
+        "PKSA-6gnv-zb3x-x4nv",
+        "PKSA-72qz-99bg-gc1h",
+        "PKSA-7567-ypy7-f3yn",
+        "PKSA-7fhc-d1t3-wccc",
+        "PKSA-8xww-thk8-8pd2",
+        "PKSA-9k58-88tz-n56v",
+        "PKSA-c3qv-pyjx-rn63",
+        "PKSA-ckqv-7yzv-gvdp",
+        "PKSA-d5tc-s1qs-h781",
+        "PKSA-gzfy-jkc7-87gz",
+        "PKSA-h3t8-9js4-fnmt",
+        "PKSA-m5cs-t1y6-qpcs",
+        "PKSA-mdq4-51ck-6kdq",
+        "PKSA-nbbk-znnv-3y2b",
+        "PKSA-nrwf-drgv-dtyn",
+        "PKSA-qvhs-ry2j-51w5",
+        "PKSA-sgm8-1xcp-bj7c",
+        "PKSA-sr9t-nhyt-2gqs",
+        "PKSA-t3j2-z489-s8s7",
+        "PKSA-ttj4-387d-f4dg",
+        "PKSA-wc5q-4dzj-9kcd",
+        "PKSA-xdzw-wz88-g4fr",
+        "PKSA-xggw-63vc-6cjz",
+        "PKSA-yxbx-3c9s-cjt9",
+        "PKSA-z7tc-rpn4-1cc2",
+        "PKSA-zqv1-wb2k-m778",
+        "PKSA-zz6c-99qn-3hnd"
+      ]
+    }
+  },
+  "predis": {
+    "sha256": "db4dfc648022086134edf0666fabfeaf8b49e649d5129b0e59ba531de4433901",
+    "advisories": {
+      "predis/predis": [
+        "PKSA-9dc3-9gw5-3ypy",
+        "PKSA-b567-hr8h-6y87",
+        "PKSA-b9nx-czcm-7mvn",
+        "PKSA-hqv4-17sz-1xjt"
+      ]
+    }
+  }
+}

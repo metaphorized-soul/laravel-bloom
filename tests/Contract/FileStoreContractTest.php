@@ -18,6 +18,25 @@ final class FileStoreContractTest extends FilterStoreContract
         return new FileStore(new FileStoreOptions(dirname(__DIR__, 2).'/.build/contracts', bin2hex(random_bytes(8))));
     }
 
+    public function test_replacement_during_clear_preparation(): void
+    {
+        $s = $this->store();
+        $n = new FilterName('prepared');
+        $handle = $s->create($n);
+        $generation = (new \ReflectionProperty($handle, 'generation'))->getValue($handle);
+        $barrier = (static function () use ($s, $n): \Generator {
+            $s->clear($n);
+            $s->open($n)->add('winner');
+            yield from [];
+        })();
+        try {
+            (new \ReflectionMethod($s, 'build'))->invoke($s, $n, $barrier, $generation);
+            self::fail('Stale publication succeeded');
+        } catch (StaleFilterHandle) {
+            self::assertTrue($s->open($n)->mightContain('winner'));
+        }
+    }
+
     public function test_lifecycle(): void
     {
         $s = $this->store();

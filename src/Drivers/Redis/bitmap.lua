@@ -195,7 +195,8 @@ local function run()
         call('HDEL',key,unpack(ids))
         return {'ok'}
     end
-    requireValid(op=='replace')
+    -- Conditional clear consumes no previous bits. The body fence above binds its generation.
+    requireValid(op=='replace' or (op=='clear' and ARGV[7]==''))
     local nextHead=shape(ARGV[5])
     requireValid(nextHead.bits==h.bits and nextHead.k==h.k)
     return publish(nextHead,h.slot)

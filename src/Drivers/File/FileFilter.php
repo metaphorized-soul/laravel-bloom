@@ -136,4 +136,15 @@ final readonly class FileFilter implements Filter
     {
         return array_map(static fn (Membership $m) => $m->mightContain(), $this->checkMany($values));
     }
+
+    /** @internal
+     * @return array{FilterName,string} */
+    public function originalFor(Disk $owner): array
+    {
+        if ($this->disk !== $owner) {
+            throw new StaleFilterHandle;
+        }
+
+        return [$this->name, $this->generation];
+    }
 }

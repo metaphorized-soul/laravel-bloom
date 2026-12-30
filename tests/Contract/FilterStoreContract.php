@@ -34,6 +34,14 @@ abstract class FilterStoreContract extends TestCase
         self::assertSame($first->info()->capabilities, $second->info()->capabilities);
     }
 
+    public function test_conditional_lifecycle(): void
+    {
+        $s = $this->store();
+        GenerationCases::run($s, $this->store());
+        $this->expectException(FilterNotFound::class);
+        $s->open(new FilterName('generationCases'));
+    }
+
     public function test_missing(): void
     {
         $s = $this->store();
@@ -65,6 +73,18 @@ abstract class FilterStoreContract extends TestCase
                 self::assertTrue($first->mightContain(7));
             }
         }
+    }
+
+    public function test_typed_retention_across_handles(): void
+    {
+        $store = $this->store();
+        $name = new FilterName('typed');
+        $filter = $store->create($name);
+        $values = ['', ' ', '🌱', "\x80\xff", "a\0b", '001', 0, '0', 1, '1', PHP_INT_MIN, PHP_INT_MAX];
+        self::assertCount(count($values), $filter->addMany($values));
+        $other = $store->open($name);
+        self::assertSame(array_fill(0, count($values), Membership::PossiblyPresent), $other->checkMany($values));
+        self::assertSame(array_fill(0, count($values), Insertion::Unchanged), $other->addMany($values));
     }
 
     public function test_ordered_batches(): void

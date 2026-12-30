@@ -8,7 +8,9 @@ use PDO;
 use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
 use SunnyNath\Bloom\Core\Algorithms\PortableKernel;
 use SunnyNath\Bloom\Core\Contracts\ClearFilter;
+use SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle;
 use SunnyNath\Bloom\Core\Contracts\DeleteFilter;
+use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
 use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Contracts\RebuildFilter;
@@ -18,11 +20,12 @@ use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
 use SunnyNath\Bloom\Core\Exceptions\IncompatibleConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
+use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 
-final readonly class DatabaseStore implements ClearFilter, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
+final readonly class DatabaseStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
 {
     public const FORMAT = 'database-v1';
 
@@ -133,11 +136,11 @@ final readonly class DatabaseStore implements ClearFilter, DeleteFilter, FilterD
         $this->replace($name, $old, false, $bits->bytes());
     }
 
-    private function replace(FilterName $name, ?DatabaseManifest $old, bool $delete, ?string $bytes = null): void
+    private function replace(FilterName $name, ?DatabaseManifest $old, bool $delete, ?string $bytes = null, ?string $generation = null): void
     {
-        $this->tx->run(true, function () use ($name, $old, $delete, $bytes) {
+        $this->tx->run(true, function () use ($name, $old, $delete, $bytes, $generation) {
             try {
-                $active = $this->tx->current($name);
+                $active = $this->tx->current($name, $generation);
             } catch (FilterNotFound $e) {
                 if ($old) {
                     throw new LifecycleConflict('Removed during rebuild.', 0, $e);
@@ -160,5 +163,26 @@ final readonly class DatabaseStore implements ClearFilter, DeleteFilter, FilterD
             $head->save($this->tx, false);
             (new DatabasePages($this->tx, $head))->insert($bytes);
         });
+    }
+
+    private function original(Filter $filter): DatabaseManifest
+    {
+        if (! $filter instanceof DatabaseFilter) {
+            throw new StaleFilterHandle;
+        }
+
+        return $filter->originalFor($this->tx);
+    }
+
+    public function clearIfCurrent(Filter $filter): void
+    {
+        $head = $this->original($filter);
+        $this->replace($head->name, null, false, generation: $head->generation);
+    }
+
+    public function deleteIfCurrent(Filter $filter): void
+    {
+        $head = $this->original($filter);
+        $this->replace($head->name, null, true, generation: $head->generation);
     }
 }

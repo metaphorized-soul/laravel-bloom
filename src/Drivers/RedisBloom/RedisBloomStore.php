@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace SunnyNath\Bloom\Drivers\RedisBloom;
 
 use SunnyNath\Bloom\Core\Contracts\ClearFilter;
+use SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle;
 use SunnyNath\Bloom\Core\Contracts\DeleteFilter;
+use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
 use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Contracts\RebuildFilter;
 use SunnyNath\Bloom\Core\Exceptions\FilterAlreadyExists;
 use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
 use SunnyNath\Bloom\Core\Exceptions\IncompatibleConfiguration;
+use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 
-final readonly class RedisBloomStore implements ClearFilter, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
+final readonly class RedisBloomStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
 {
     public const FORMAT = 'redisbloom-v1';
 
@@ -100,12 +103,12 @@ final readonly class RedisBloomStore implements ClearFilter, DeleteFilter, Filte
     }
 
     /** @param iterable<mixed>|null $values */
-    private function replace(FilterName $name, ?iterable $values): void
+    private function replace(FilterName $name, ?iterable $values, ?RedisBloomInfo $expected = null): void
     {
-        $h = $this->verify($name);
+        $h = $expected ?? $this->verify($name);
         $this->options->validate($h->requested);
         $next = RedisBloomInfo::descriptor($name, $h->requested, $h->expansion, bin2hex(random_bytes(16)));
-        $args = [$name->value, $h->body(), $h->revision, $next];
+        $args = [$name->value, $h->body(), $expected === null ? $h->revision : '', $next];
         if ($values === null) {
             $this->connection->run('clear', ...$args);
 
@@ -116,5 +119,26 @@ final readonly class RedisBloomStore implements ClearFilter, DeleteFilter, Filte
             $this->connection->flags('fill', $h, $block, $next);
         }
         $this->connection->run('commit', ...$args);
+    }
+
+    private function original(Filter $filter): RedisBloomInfo
+    {
+        if (! $filter instanceof RedisBloomFilter) {
+            throw new StaleFilterHandle;
+        }
+
+        return $filter->originalFor($this->connection);
+    }
+
+    public function clearIfCurrent(Filter $filter): void
+    {
+        $head = $this->original($filter);
+        $this->replace($head->name, null, $head);
+    }
+
+    public function deleteIfCurrent(Filter $filter): void
+    {
+        $head = $this->original($filter);
+        $this->connection->run('delete', $head->name->value, $head->body());
     }
 }

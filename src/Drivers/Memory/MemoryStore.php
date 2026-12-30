@@ -7,7 +7,9 @@ namespace SunnyNath\Bloom\Drivers\Memory;
 use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
 use SunnyNath\Bloom\Core\Algorithms\StandardBloomFilter;
 use SunnyNath\Bloom\Core\Contracts\ClearFilter;
+use SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle;
 use SunnyNath\Bloom\Core\Contracts\DeleteFilter;
+use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
 use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Contracts\RebuildFilter;
@@ -16,11 +18,12 @@ use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
 use SunnyNath\Bloom\Core\Exceptions\IncompatibleConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
 use SunnyNath\Bloom\Core\Exceptions\MemoryLimitExceeded;
+use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 
-final class MemoryStore implements ClearFilter, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
+final class MemoryStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
 {
     /** @var array<string,MemoryGeneration> */
     private array $registry = [];
@@ -150,7 +153,12 @@ final class MemoryStore implements ClearFilter, DeleteFilter, FilterDiscovery, F
 
     public function delete(FilterName $name): void
     {
-        $current = $this->mutable($name);
+        $this->retire($this->mutable($name));
+    }
+
+    private function retire(MemoryGeneration $current): void
+    {
+        $name = $current->info->name;
         unset($this->registry[':'.$name->value]);
         $this->active -= $current->bytes;
         $current->engine = null;
@@ -163,7 +171,13 @@ final class MemoryStore implements ClearFilter, DeleteFilter, FilterDiscovery, F
 
     public function rebuild(FilterName $name, iterable $values): void
     {
-        $current = $this->mutable($name);
+        $this->replace($this->mutable($name), $values);
+    }
+
+    /** @param iterable<mixed> $values */
+    private function replace(MemoryGeneration $current, iterable $values): void
+    {
+        $name = $current->info->name;
         $this->reserve($current->bytes);
         $current->replacing = true;
         try {
@@ -180,5 +194,33 @@ final class MemoryStore implements ClearFilter, DeleteFilter, FilterDiscovery, F
             $current->replacing = false;
             $this->reserved -= $current->bytes;
         }
+    }
+
+    /** @internal */
+    private function original(Filter $filter): MemoryGeneration
+    {
+        if (! $filter instanceof MemoryFilter) {
+            throw new StaleFilterHandle;
+        }
+        // Each publication owns a distinct immutable FilterInfo instance.
+        $info = $filter->originalFor($this);
+        $head = $this->resolve($info->name);
+        if ($head->info !== $info) {
+            throw new StaleFilterHandle;
+        }
+
+        return $head;
+    }
+
+    public function clearIfCurrent(Filter $filter): void
+    {
+        $head = $this->original($filter);
+        $this->replace($head, []);
+    }
+
+    public function deleteIfCurrent(Filter $filter): void
+    {
+        $head = $this->original($filter);
+        $this->retire($head);
     }
 }

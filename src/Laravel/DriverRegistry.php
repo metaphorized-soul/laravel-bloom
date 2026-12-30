@@ -27,10 +27,17 @@ final class DriverRegistry
     /** @var array<string,Closure> */
     private array $factories = [];
 
+    public function isRegistered(mixed $implementation): bool
+    {
+        $type = Configuration::identifier($implementation);
+
+        return in_array($type, ['memory', 'file', 'database', 'redis', 'redisbloom'], true) || isset($this->factories[$type]);
+    }
+
     public function extend(mixed $implementation, Closure $factory): void
     {
         $type = Configuration::identifier($implementation);
-        if (in_array($type, ['memory', 'file', 'database', 'redis', 'redisbloom'], true) || isset($this->factories[$type])) {
+        if ($this->isRegistered($type)) {
             throw new InvalidConfiguration('Bloom implementation already registered.');
         }
         $this->factories[$type] = $factory;
@@ -87,13 +94,7 @@ final class DriverRegistry
             return new DatabaseStore($pdo, $options);
         }
         if ($type === 'file') {
-            $defaults = ['path' => null, 'namespace' => null, 'tenant' => null, 'max_filter_bytes' => 8388608, 'lock_timeout_ms' => 5000, 'batch_size' => 1024, 'max_filters' => 1024];
-            if (array_diff_key($config, $defaults) !== []) {
-                throw new InvalidConfiguration('Unknown file driver option.');
-            }
-            $settings = $config + $defaults;
-
-            return new FileStore(new FileStoreOptions($settings['path'], $settings['namespace'], $settings['tenant'], $settings['max_filter_bytes'], $settings['lock_timeout_ms'], $settings['batch_size'], $settings['max_filters']));
+            return new FileStore(self::fileOptions($config));
         }
         if ($type === 'memory') {
             if (array_diff_key($config, array_flip(['max_filter_bytes', 'max_store_bytes', 'max_filters'])) !== []) {
@@ -111,5 +112,17 @@ final class DriverRegistry
         }
 
         return $store;
+    }
+
+    /** @param array<array-key,mixed> $config */
+    public static function fileOptions(array $config): FileStoreOptions
+    {
+        $defaults = ['path' => null, 'namespace' => null, 'tenant' => null, 'max_filter_bytes' => 8388608, 'lock_timeout_ms' => 5000, 'batch_size' => 1024, 'max_filters' => 1024];
+        if (array_diff_key($config, $defaults) !== []) {
+            throw new InvalidConfiguration('Unknown file driver option.');
+        }
+        $settings = $config + $defaults;
+
+        return new FileStoreOptions($settings['path'], $settings['namespace'], $settings['tenant'], $settings['max_filter_bytes'], $settings['lock_timeout_ms'], $settings['batch_size'], $settings['max_filters']);
     }
 }

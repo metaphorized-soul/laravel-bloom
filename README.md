@@ -13,6 +13,19 @@ $possible = Bloom::filter('users')->mightContain('john@example.com');
 
 Memory membership lasts within one application scope. [Named declarations](docs/architecture/laravel-configuration.md) supply settings only.
 
+## Artisan
+
+Laravel discovery registers [eight console commands](docs/architecture/artisan.md). Choose a persistent store for separate processes.
+
+```sh
+php artisan bloom:doctor --driver=file
+php artisan bloom:create users --driver=file
+php artisan bloom:add users 42 --type=int --driver=file
+php artisan bloom:check users 42 --type=int --driver=file --json
+```
+
+Check exits 3 for definite absence. Handle operational failures separately. See [native accuracy observations](docs/architecture/redisbloom.md#observed-small-filter-accuracy) before deploying small native filters.
+
 ## Standard Redis
 
 Use a dedicated primary with scripting enabled. Install PhpRedis or Predis only if you select Redis. After [configuring a dedicated Laravel connection](docs/architecture/redis.md), use the existing facade.

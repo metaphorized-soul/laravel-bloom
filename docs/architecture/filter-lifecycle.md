@@ -12,3 +12,31 @@ Each registry entry is a unique object. The store marks it busy during replaceme
 A suspended Fiber retains the busy state and reservation until it unwinds or resumes. This policy covers cooperative PHP interleaving at iterator callbacks, without thread or cross-process atomicity. Keep sources bounded and finish or cancel outstanding work before disposing of a scope.
 
 Batches check the generation at entry, for each item and on completion, including empty inputs and iterator callbacks after the last yield. Earlier writes can stand if the iterator fails. An explicit replacement between items makes the batch stale. No later item reaches the replacement. StaleFilterHandle covers reads, writes, metadata and statistics as well as batches. Reopen the name after successful clear or rebuild. A missing name remains missing until explicitly created.
+
+## Conditional clear and delete
+
+The optional `SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle` contract binds a destructive operation to a handle from the same store instance. It adds no requirement to Filter or FilterStore.
+
+```php
+use SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle;
+use SunnyNath\Bloom\Core\ValueObjects\FilterName;
+
+if (!$store instanceof ConditionalLifecycle) {
+    throw new LogicException('Conditional lifecycle unavailable');
+}
+$opened = $store->open(new FilterName('users'));
+// Obtain approval for this generation.
+$store->clearIfCurrent($opened); // or deleteIfCurrent($opened)
+```
+
+Built-ins reject foreign or retired handles with StaleFilterHandle. The successful operation also retires its own handle. An integrity or availability fault can take precedence. Existing clear(name) and delete(name) remain name-based. Custom implementations must bind both operations to the original store and generation and compare inside their mutation fence.
+
+| Store | Linearization point |
+| --- | --- |
+| Memory | Registry swap or removal after owner and published object identity checks, with no intervening user callbacks. |
+| File | Exclusive rename of the head or retirement directory. Clear rechecks generation and preparation revision before publication. |
+| Database | Transaction commit after checking generation under the write guard. Every permitted retry keeps the same expected generation. |
+| Redis bitmap | Final hash publication or field deletion in the script after checking descriptor, catalogue and pages. |
+| Native RedisBloom | Catalogue publication or removal within the existing script after matching descriptor and owner. The clear script reserves and publishes atomically with respect to other clients. |
+
+The expectation concerns identity, not a snapshot of all insertions. A completed insertion into that generation before the operation can be removed. Rebuild continues to fence revisions across preparation. No caller should blindly retry an ambiguous outcome. Protect against external rollback and loss of storage using the deployment guidance.

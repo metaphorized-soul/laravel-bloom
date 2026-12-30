@@ -12,6 +12,7 @@ use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
 use SunnyNath\Bloom\Laravel\BloomManager;
 use SunnyNath\Bloom\Laravel\Configuration;
+use SunnyNath\Bloom\Laravel\Console\BloomCommand;
 use SunnyNath\Bloom\Laravel\DriverRegistry;
 
 final class BloomServiceProvider extends ServiceProvider
@@ -64,6 +65,13 @@ final class BloomServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if ($this->app->runningInConsole()) {
+            foreach (BloomCommand::ACTIONS as $action => $description) {
+                $id = 'bloom.command.'.$action;
+                $this->app->bind($id, static fn () => new BloomCommand($action, $description));
+                $this->commands([$id]);
+            }
+        }
         $this->publishes([__DIR__.'/../../../database/migrations/2026_01_01_000000_create_bloom_tables.php' => $this->app->databasePath('migrations/2026_01_01_000000_create_bloom_tables.php')], 'bloom-migrations');
         $this->publishes([self::CONFIG => $this->app->configPath('bloom.php')], 'bloom-config');
     }

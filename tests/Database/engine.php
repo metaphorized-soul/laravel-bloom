@@ -9,6 +9,7 @@ use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Drivers\Database\DatabaseSchema;
 use SunnyNath\Bloom\Drivers\Database\DatabaseStore;
 use SunnyNath\Bloom\Drivers\Database\DatabaseStoreOptions;
+use SunnyNath\Bloom\Tests\Contract\GenerationCases;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 function check(bool $value): void
@@ -40,6 +41,9 @@ $o = new DatabaseStoreOptions('App', $p);
 DatabaseSchema::install($db, $o);
 rejects(StorageFailure::class, fn () => DatabaseSchema::install($db, $o));
 $s = new DatabaseStore($db, $o);
+require_once __DIR__.'/../Contract/GenerationCases.php';
+GenerationCases::run($s, new DatabaseStore($connect(), $o));
+echo "Conditional lifecycle OK\n";
 $n = new FilterName('Users');
 $f = $s->create($n);
 $values = [1, '1', PHP_INT_MAX, PHP_INT_MIN, '', "\x00\xff", '🌱', 1, ...range(10, 509)];

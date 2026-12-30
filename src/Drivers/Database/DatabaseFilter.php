@@ -10,6 +10,7 @@ use SunnyNath\Bloom\Core\Enums\Capability;
 use SunnyNath\Bloom\Core\Enums\Insertion;
 use SunnyNath\Bloom\Core\Enums\Membership;
 use SunnyNath\Bloom\Core\Exceptions\MemoryLimitExceeded;
+use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
 use SunnyNath\Bloom\Core\ValueObjects\FilterStatistics;
 
@@ -133,5 +134,15 @@ final readonly class DatabaseFilter implements Filter
     public function mightContainMany(iterable $values): array
     {
         return array_map(static fn (Membership $m) => $m->mightContain(), $this->checkMany($values));
+    }
+
+    /** @internal */
+    public function originalFor(DatabaseTransaction $owner): DatabaseManifest
+    {
+        if ($this->tx !== $owner) {
+            throw new StaleFilterHandle;
+        }
+
+        return $this->original;
     }
 }

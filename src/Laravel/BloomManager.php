@@ -20,6 +20,11 @@ final class BloomManager
 
     public function __construct(private readonly Application $app, private readonly DriverRegistry $registry, private readonly Configuration $config) {}
 
+    public function isRegistered(mixed $implementation): bool
+    {
+        return $this->registry->isRegistered($implementation);
+    }
+
     public function extend(mixed $implementation, Closure $factory): void
     {
         $this->registry->extend($implementation, $factory);
@@ -42,6 +47,11 @@ final class BloomManager
         } finally {
             unset($this->resolving[$key]);
         }
+    }
+
+    public function configuration(): Configuration
+    {
+        return $this->config;
     }
 
     public function defaultStore(): BloomStore

@@ -7,7 +7,9 @@ namespace SunnyNath\Bloom\Drivers\File;
 use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
 use SunnyNath\Bloom\Core\Algorithms\PortableKernel;
 use SunnyNath\Bloom\Core\Contracts\ClearFilter;
+use SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle;
 use SunnyNath\Bloom\Core\Contracts\DeleteFilter;
+use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
 use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Contracts\RebuildFilter;
@@ -16,12 +18,13 @@ use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
 use SunnyNath\Bloom\Core\Exceptions\IncompatibleConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
+use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 
-final readonly class FileStore implements ClearFilter, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
+final readonly class FileStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
 {
     public const FORMAT = 'file-v1';
 
@@ -183,8 +186,13 @@ final readonly class FileStore implements ClearFilter, DeleteFilter, FilterDisco
 
     public function delete(FilterName $name): void
     {
-        $this->disk->locked(true, function () use ($name) {
-            $this->current($name, true);
+        $this->remove($name, null);
+    }
+
+    private function remove(FilterName $name, ?string $generation): void
+    {
+        $this->disk->locked(true, function () use ($name, $generation) {
+            $this->expected($name, $generation);
             $stage = $this->disk->dir.'/stage';
             $this->cleanup($stage);
             Disk::ok(rename($this->disk->folder($name), $stage));
@@ -199,16 +207,36 @@ final readonly class FileStore implements ClearFilter, DeleteFilter, FilterDisco
 
     public function rebuild(FilterName $name, iterable $values): void
     {
-        $old = $this->disk->locked(false, fn () => $this->current($name, true));
+        $this->build($name, $values, null);
+    }
+
+    private function expected(FilterName $name, ?string $generation): Manifest
+    {
+        try {
+            $head = $this->current($name, true);
+        } catch (FilterNotFound $e) {
+            throw $generation === null ? $e : new StaleFilterHandle;
+        }
+        if ($generation !== null && $head->generation !== $generation) {
+            throw new StaleFilterHandle;
+        }
+
+        return $head;
+    }
+
+    /** @param iterable<mixed> $values */
+    private function build(FilterName $name, iterable $values, ?string $generation): void
+    {
+        $old = $this->disk->locked(false, fn () => $this->expected($name, $generation));
         $d = $old->dimensions;
         $bits = BinaryBitSet::create($d->bitCount, $this->options->maxFilterBytes);
         $kernel = new PortableKernel($d, $bits);
         foreach ($values as $value) {
             $kernel->add($value);
         }
-        $this->disk->locked(true, function () use ($name, $old, $bits) {
+        $this->disk->locked(true, function () use ($name, $old, $bits, $generation) {
             try {
-                $current = $this->current($name, true);
+                $current = $this->expected($name, $generation);
             } catch (FilterNotFound $e) {
                 throw new LifecycleConflict('Filter removed during rebuild.', 0, $e);
             }
@@ -222,5 +250,27 @@ final readonly class FileStore implements ClearFilter, DeleteFilter, FilterDisco
             $head->publish($this->disk, $folder);
             Disk::remove($folder.'/'.$old->bank);
         });
+    }
+
+    /** @return array{FilterName,string} */
+    private function original(Filter $filter): array
+    {
+        if (! $filter instanceof FileFilter) {
+            throw new StaleFilterHandle;
+        }
+
+        return $filter->originalFor($this->disk);
+    }
+
+    public function clearIfCurrent(Filter $filter): void
+    {
+        [$name, $generation] = $this->original($filter);
+        $this->build($name, [], $generation);
+    }
+
+    public function deleteIfCurrent(Filter $filter): void
+    {
+        [$name, $generation] = $this->original($filter);
+        $this->remove($name, $generation);
     }
 }

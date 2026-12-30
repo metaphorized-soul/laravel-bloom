@@ -6,7 +6,7 @@ consumer() {
   cp "tools/integration/laravel-$1.lock" ".build/consumer-$1/composer.lock"
  fi
  composer --working-dir=".build/consumer-$1" install --no-dev --no-progress --prefer-dist
- composer --working-dir=".build/consumer-$1" audit --format=summary || echo 'Legacy compatibility fixture, see audit above'
+ python3 tools/integration/audit.py ".build/consumer-$1" "$1"
  composer --working-dir=".build/consumer-$1" check-platform-reqs --no-dev
 }
 preflight() { php tests/RedisBloom/preflight.php; }
@@ -23,6 +23,7 @@ case "$1" in
  ;;
  smoke) php -n tests/standalone.php; composer test;;
  core)
+ python3 tools/integration/test_audit.py
  composer validate --strict
  composer check-platform-reqs
  composer test
@@ -58,7 +59,7 @@ case "$1" in
  mkdir -p .build/redis8
  cp tools/integration/predis/composer.{json,lock} .build/redis8/
  composer --working-dir=.build/redis8 install --no-progress --no-plugins --no-scripts
- composer --working-dir=.build/redis8 audit --format=summary || echo 'Compatibility fixture has advisories. Keep isolated.'
+ python3 tools/integration/audit.py .build/redis8 predis
  ;;
  redis)
  php -r 'require "tests/Redis/bootstrap.php";$r=redisClient();echo $r->info("server")["Server"]["redis_version"].PHP_EOL;ensure($r->info("memory")["Memory"]["maxmemory_policy"]==="noeviction");'
@@ -93,6 +94,7 @@ case "$1" in
   consumer "$m"
   php tests/Laravel/run.php "$m"
   php tools/integration/database.php "$m"
+  python3 tests/Laravel/artisan.py "$m"
  done
  php tests/Laravel/provision.php
  composer analyse:laravel
@@ -105,6 +107,7 @@ case "$1" in
   for c in predis phpredis; do
    php tests/Redis/laravel.php "$m" "$c"
    php tests/Redis/laravel.php "$m" "$c" redisbloom
+   python3 tests/Laravel/artisan.py "$m" "$c"
   done
  done
  ;;

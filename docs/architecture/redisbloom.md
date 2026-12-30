@@ -173,3 +173,9 @@ For a VPS or dedicated server restrict network access, provision memory and moni
 For unsupported commands check the actual server and module build. For ACL errors check COMMAND INFO and script subcommands. For invalid clients check transport, serialization, retries and prefix. For a blocked rebuild inspect its lease. For a missing or damaged committed filter use the recovery procedure. Never convert a storage exception to false.
 
 See [test instructions](../development/testing.md) for repeatable performance and accuracy studies. Local measurements used an emulated Linux primary. They cannot predict production latency. Benchmark the actual native service including scripting overhead, client transport, expansion and peak replacement memory before production deployment.
+
+## Observed small-filter accuracy
+
+Requested probability is a sizing input. In the BLOOM-INFRA-001 focused study, 180 rows covered 26,100,000 negative probes and 135,480 cumulative retained checks. There were zero observed false negatives and zero direct RedisBloom membership mismatches. The 53 statistical warnings concentrated at initial capacities 50, 100 and 200.
+
+For example, a fixed capacity of 50 with 50 submissions and a requested rate of 0.0001 produced 64 positives among 100,000 negative probes for seed 1. The observed rate was 0.00064, or 6.4 times the request. The study establishes neither a root cause nor a safe cutoff above which every target is met. Measure representative loads and inputs, verify positives with authoritative data and budget for a higher observed rate.

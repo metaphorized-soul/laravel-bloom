@@ -7,18 +7,21 @@ namespace SunnyNath\Bloom\Drivers\Redis;
 use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
 use SunnyNath\Bloom\Core\Algorithms\PortableKernel;
 use SunnyNath\Bloom\Core\Contracts\ClearFilter;
+use SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle;
 use SunnyNath\Bloom\Core\Contracts\DeleteFilter;
+use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
 use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Contracts\RebuildFilter;
 use SunnyNath\Bloom\Core\Exceptions\FilterAlreadyExists;
 use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
 use SunnyNath\Bloom\Core\Exceptions\IncompatibleConfiguration;
+use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 
-final readonly class RedisStore implements ClearFilter, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
+final readonly class RedisStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
 {
     public const FORMAT = 'redis-v1';
 
@@ -121,9 +124,30 @@ final readonly class RedisStore implements ClearFilter, DeleteFilter, FilterDisc
         $this->replace($head, $set->bytes());
     }
 
-    private function replace(RedisManifest $head, string $bytes): void
+    private function replace(RedisManifest $head, string $bytes, bool $clear = false): void
     {
         $next = new RedisManifest($this->options, $head->name, $head->dimensions, RedisManifest::nonce(), RedisManifest::nonce());
-        $this->connection->run($this->options, 'replace', $head->name->value, $head->body, $head->revision, $next->body, $next->revision, $bytes);
+        $this->connection->run($this->options, $clear ? 'clear' : 'replace', $head->name->value, $head->body, $head->revision, $next->body, $next->revision, $bytes);
+    }
+
+    private function original(Filter $filter): RedisManifest
+    {
+        if (! $filter instanceof RedisFilter) {
+            throw new StaleFilterHandle;
+        }
+
+        return $filter->originalFor($this->connection);
+    }
+
+    public function clearIfCurrent(Filter $filter): void
+    {
+        $head = $this->original($filter);
+        $this->replace($head, '', true);
+    }
+
+    public function deleteIfCurrent(Filter $filter): void
+    {
+        $head = $this->original($filter);
+        $this->connection->run($this->options, 'delete', $head->name->value, $head->body);
     }
 }

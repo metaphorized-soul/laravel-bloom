@@ -121,4 +121,14 @@ final readonly class MemoryFilter implements Filter
 
         return $results;
     }
+
+    /** @internal */
+    public function originalFor(MemoryStore $owner): FilterInfo
+    {
+        if ($this->owner->get() !== $owner) {
+            throw new StaleFilterHandle;
+        }
+
+        return $this->current(true)->info;
+    }
 }

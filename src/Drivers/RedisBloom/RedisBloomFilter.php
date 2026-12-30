@@ -8,6 +8,7 @@ use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Enums\Capability;
 use SunnyNath\Bloom\Core\Enums\Insertion;
 use SunnyNath\Bloom\Core\Enums\Membership;
+use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
 
 final readonly class RedisBloomFilter implements Filter
@@ -86,5 +87,15 @@ final readonly class RedisBloomFilter implements Filter
     public function mightContainMany(iterable $values): array
     {
         return array_map(static fn (Membership $m) => $m->mightContain(), $this->checkMany($values));
+    }
+
+    /** @internal */
+    public function originalFor(NativeConnection $owner): RedisBloomInfo
+    {
+        if ($this->connection !== $owner) {
+            throw new StaleFilterHandle;
+        }
+
+        return $this->original;
     }
 }
