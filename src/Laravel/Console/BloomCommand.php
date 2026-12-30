@@ -45,7 +45,8 @@ final class BloomCommand extends Command
         $this->signature = 'bloom:'.$action.($named ? ' {name? : Required filter name}' : '').
             ' {--driver= : Configured store name} {--json : Emit JSON without prompting}'.match ($action) {
                 'add','check' => ' {value? : Literal value} {--type= : string (default) or int} {--stdin : Read up to 1 MiB verbatim instead of value}',
-                'create' => ' {--capacity= : Positive integer} {--error-rate= : Probability between zero and one}',
+                'create' => ' {--capacity= : Positive integer} {--error-rate= : Probability between zero and one} {--scalable} {--growth-factor=} {--tightening-ratio=} {--max-layers=} {--max-bytes=} {--max-layer-bytes=}',
+                'info' => ' {--layers}',
                 'clear','delete' => ' {--force : Skip confirmation}',
                 default => '',
             };
@@ -97,12 +98,24 @@ final class BloomCommand extends Command
                     sort($names, SORT_STRING);
                     $data = ['names' => $names];
                 } elseif ($this->action === 'create') {
-                    $store->create($name, $options);
+                    if ($this->option('scalable')) {
+                        $created = $store->createScalable($name, $options);
+                        if (($created instanceof FileFilter || $created instanceof DatabaseFilter || $created instanceof RedisFilter) && $created->scalableStatistics()?->canExpand === false) {
+                            $warnings[] = 'Only one layer fits. The active layer can still accept additions.';
+                        }
+                    } else {
+                        $store->create($name, $options);
+                    }
                     $data = ['created' => true];
                 } else {
                     $filter = $store->open($name);
                     if ($this->action === 'info') {
-                        $data = self::details($filter);
+                        $data = self::details($filter, (bool) $this->option('layers'));
+                        if ($data['saturated'] ?? false) {
+                            $warnings[] = 'Saturated layer. Every lookup is positive. Rebuild from authoritative values with safer settings.';
+                        } elseif (($data['can_expand'] ?? null) === false) {
+                            $warnings[] = $data['rollover_required'] ? 'Reservation exhausted. No new state-changing additions fit.' : 'No additional layer fits. The active layer still has capacity.';
+                        }
                     } elseif ($this->action === 'check' || $this->action === 'add') {
                         $result = $this->action === 'check' ? $filter->check($value) : $filter->add($value);
                         if ($result === Membership::Unknown || $result === Insertion::Unknown) {
@@ -182,6 +195,24 @@ final class BloomCommand extends Command
             $options['error_rate'] = (float) $rate;
         }
 
+        foreach (['growth-factor', 'tightening-ratio', 'max-layers', 'max-bytes', 'max-layer-bytes'] as $key) {
+            $input = $this->parameter($key);
+            if ($input === null) {
+                continue;
+            }
+            if (! $this->option('scalable')) {
+                throw new Errors\InvalidConfiguration;
+            }
+            if ($key === 'tightening-ratio') {
+                if (! preg_match('/\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z/', $input)) {
+                    throw new Errors\InvalidConfiguration;
+                }
+                $options['tightening_ratio'] = (float) $input;
+            } else {
+                $options[str_replace('-', '_', $key)] = self::integer($input);
+            }
+        }
+
         return $options;
     }
 
@@ -205,20 +236,31 @@ final class BloomCommand extends Command
     }
 
     /** @return array<string,mixed> */
-    private static function details(Filter $filter): array
+    private static function details(Filter $filter, bool $layers): array
     {
         $info = $filter->info();
         $data = ['requested_capacity' => $info->options->capacity, 'requested_error_rate' => $info->options->errorRate, 'capabilities' => array_map(static fn ($c) => $c->name, $info->capabilities)];
-        if ($filter instanceof MemoryFilter && ($stats = $filter->scalableStatistics()) !== null) {
-            return $data + ['profile' => 'sbf-layer-v1', 'layer_count' => count($stats->layers), 'bitmap_bytes' => $stats->bytes, 'fill_ratio' => $stats->occupancy, 'estimated_current' => $stats->estimatedRate, 'allocated_rate' => $stats->allocatedRate, 'changes' => $stats->changes];
+        if (($filter instanceof MemoryFilter || $filter instanceof FileFilter || $filter instanceof DatabaseFilter || $filter instanceof RedisFilter) && ($stats = $filter->scalableStatistics()) !== null) {
+            $o = $stats->options;
+            if (($r = $stats->reservation) !== null) {
+                $data += ['logical_remaining_bytes' => $stats->remainingBytes, 'reserved_bitmap_bytes' => $r->bitmapBytes, 'control_page_bytes' => $r::CONTROL_BYTES, 'reservation_bytes' => $r->imageBytes, 'reserved_layer_count' => $r->layerCount, 'reserved_capacity' => $r->capacity, 'remaining_reserved_layers' => $stats->remainingReservedLayers, 'can_expand' => $stats->canExpand, 'rollover_required' => $stats->rolloverRequired, 'next_layer_capacity' => $stats->nextLayer?->options->capacity, 'next_layer_bytes' => $stats->nextLayer?->byteCount, 'reservation_stop' => $r->stopReason];
+            }
+            if ($layers) {
+                foreach ($stats->layers as $i => $layer) {
+                    $d = $layer->dimensions;
+                    $data['layers'][] = ['index' => $i, 'capacity' => $d->options->capacity, 'error_rate' => $d->options->errorRate, 'hashes' => $d->hashCount, 'bits' => $d->bitCount, 'bytes' => $d->byteCount, 'occupied_bits' => $layer->occupiedBitCount, 'changes' => $stats->changes[$i], 'estimated_current' => $layer->conditionalErrorRate, 'estimated_at_capacity' => $d->estimatedErrorRate];
+                }
+            }
+
+            return $data + ['type' => 'scalable', 'capacity' => $stats->capacity, 'growth_factor' => $o->growthFactor, 'tightening_ratio' => $o->tighteningRatio, 'active_layer' => $stats->activeLayer, 'max_layers' => $o->maxLayers, 'max_bytes' => $o->maxBytes, 'max_layer_bytes' => $o->maxLayerBytes, 'remaining_bytes' => $stats->remainingBytes, 'saturated' => $stats->saturated, 'estimated_at_capacity' => $stats->estimatedAtCapacity, 'profile' => 'sbf-layer-v1', 'layer_count' => count($stats->layers), 'bitmap_bytes' => $stats->bytes, 'fill_ratio' => $stats->occupancy, 'estimated_current' => $stats->estimatedRate, 'allocated_rate' => $stats->allocatedRate, 'changes' => $stats->changes];
         }
         if ($filter instanceof RedisBloomFilter) {
             $native = $filter->nativeInfo();
-            $data += ['native_capacity' => $native->capacity, 'native_bytes' => $native->bytes, 'native_items' => $native->items, 'subfilters' => $native->subfilters, 'expansion' => $native->expansion];
+            $data += ['type' => 'native', 'native_capacity' => $native->capacity, 'native_bytes' => $native->bytes, 'native_items' => $native->items, 'subfilters' => $native->subfilters, 'expansion' => $native->expansion];
         } elseif ($filter instanceof MemoryFilter || $filter instanceof FileFilter || $filter instanceof DatabaseFilter || $filter instanceof RedisFilter) {
             $stats = $filter->statistics();
             $d = $stats->dimensions;
-            $data += ['bits' => $d->bitCount, 'hashes' => $d->hashCount, 'bitmap_bytes' => $d->byteCount, 'occupied_bits' => $stats->occupiedBitCount, 'fill_ratio' => $stats->occupancy, 'estimated_at_capacity' => $d->estimatedErrorRate, 'estimated_current' => $stats->conditionalErrorRate];
+            $data += ['type' => 'standard', 'bits' => $d->bitCount, 'hashes' => $d->hashCount, 'bitmap_bytes' => $d->byteCount, 'occupied_bits' => $stats->occupiedBitCount, 'fill_ratio' => $stats->occupancy, 'estimated_at_capacity' => $d->estimatedErrorRate, 'estimated_current' => $stats->conditionalErrorRate];
         }
 
         return $data;

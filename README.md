@@ -15,7 +15,7 @@ Memory membership lasts within one application scope. [Named declarations](docs/
 
 ## Portable scalable filters
 
-Choose this opt-in memory engine when the eventual item count is uncertain. It keeps earlier layers and adds a larger, tighter bitmap when needed. Standard creation and native RedisBloom scaling stay separate. No persistent driver currently stores portable scalable layers.
+Choose this opt-in engine when the eventual item count is uncertain. It keeps earlier layers and adds a larger, tighter bitmap when needed. Standard creation and native RedisBloom scaling stay separate. Memory, local files, SQL and ordinary Redis support portable scaling. Persistent stores reserve space at creation. See [deployment, sizing and recovery](docs/architecture/scalable-persistence.md).
 
 ```php
 use SunnyNath\Bloom\Core\Algorithms\ScalableBloomFilter;
@@ -30,7 +30,9 @@ $possible = $filter->mightContain(1);
 $stats = $filter->statistics();
 ```
 
-With Laravel use `Bloom::driver('memory')->createScalable('events', ['capacity' => 1000])`. Keep the store alive and open the existing name within that scope. See [growth, resource limits and probability estimates](docs/architecture/scalable.md).
+With Laravel use `Bloom::driver('file')->createScalable('events', ['capacity' => 1000, 'max_layers' => 4])` once. Later requests use `Bloom::driver('file')->open('events')`. See [growth, resource limits and probability estimates](docs/architecture/scalable.md).
+
+See [reservation planning and diagnostics](docs/architecture/scalable-persistence.md#planning-and-diagnostics) before sizing. Logical bytes remaining can be positive after the last reserved layer has been activated.
 
 ## Artisan
 

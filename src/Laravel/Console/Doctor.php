@@ -31,6 +31,7 @@ final class Doctor
             return ['php' => PHP_VERSION, 'integer_bits' => PHP_INT_SIZE * 8, 'checks' => $checks];
         }
         $checks['registration'] = 'PASS';
+        $checks['portable_scalable'] = in_array($type, ['memory', 'file', 'database', 'redis'], true) ? 'PASS' : 'UNKNOWN';
         if ($type !== 'redisbloom') {
             try {
                 new IndexedHashGenerator;
@@ -67,6 +68,7 @@ final class Doctor
                     $checks['process_local'] = 'WARN';
                 } elseif ($type === 'database') {
                     $checks['transaction'] = 'PASS';
+                    $checks['scalable_schema'] = 'PASS';
                     $checks['page_integrity'] = 'UNKNOWN';
                 } else {
                     $checks['redis_client'] = 'PASS';

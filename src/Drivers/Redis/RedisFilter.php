@@ -9,12 +9,16 @@ use SunnyNath\Bloom\Core\Encoding\TypedValueEncoder;
 use SunnyNath\Bloom\Core\Enums\Capability;
 use SunnyNath\Bloom\Core\Enums\Insertion;
 use SunnyNath\Bloom\Core\Enums\Membership;
+use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
+use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
 use SunnyNath\Bloom\Core\Hashing\IndexedHashGenerator;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
+use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
 use SunnyNath\Bloom\Core\ValueObjects\FilterStatistics;
+use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterStatistics;
 
 final readonly class RedisFilter implements Filter
 {
@@ -29,9 +33,49 @@ final readonly class RedisFilter implements Filter
         return new FilterInfo($h->name, $h->dimensions->options, Capability::Clear, Capability::Delete, Capability::Rebuild);
     }
 
+    public function scalableStatistics(): ?ScalableFilterStatistics
+    {
+        $h = $this->original;
+        if (! $h->dimensions instanceof ScalableLayout) {
+            $this->info();
+
+            return null;
+        }
+
+        return $h->dimensions->stats($this->connection->run($this->options, 'snapshot', $h->name->value, $h->body)[0] ?? '');
+    }
+
+    private function scaled(ScalableLayout $layout, mixed $value, bool $write): Insertion|Membership
+    {
+        $h = $this->original;
+        for ($attempt = 0; ; $attempt++) {
+            [$header,$rev] = $this->connection->run($this->options, 'snapshot', $h->name->value, $h->body);
+            try {
+                return $layout->operate($header, $value, $write, function (array $ids) use ($h, $rev) {
+                    $pages = $this->connection->run($this->options, 'readPages', $h->name->value, $h->body, $rev, implode(',', $ids));
+                    if (count($ids) !== count($pages)) {
+                        throw new StorageFailure('Incomplete page response.');
+                    }
+
+                    return array_combine($ids, $pages);
+                }, function (array $pages) use ($h, $rev) {
+                    $this->connection->run($this->options, 'writePages', $h->name->value, $h->body, $rev, implode(',', array_keys($pages)), RedisManifest::nonce(), implode('', $pages));
+                });
+            } catch (LifecycleConflict $e) {
+                if ($attempt >= 31) {
+                    throw $e;
+                }
+                usleep(random_int(100, 2000) * ($attempt + 1));
+            }
+        }
+    }
+
     public function statistics(): FilterStatistics
     {
         $h = $this->original;
+        if ($h->dimensions instanceof ScalableLayout) {
+            throw new UnsupportedCapability;
+        }
         $reply = $this->connection->run($this->options, 'stats', $h->name->value, $h->body);
         $set = BinaryBitSet::fromBytes($h->dimensions->bitCount, $reply[0] ?? '', $this->options->maxFilterBytes);
 
@@ -44,6 +88,9 @@ final readonly class RedisFilter implements Filter
     private function block(array $values, bool $write): array
     {
         $h = $this->original;
+        if ($h->dimensions instanceof ScalableLayout) {
+            return [$this->scaled($h->dimensions, $values[0], $write)];
+        }
         $encoder = new TypedValueEncoder;
         $generator = new IndexedHashGenerator;
         $data = '';
@@ -84,7 +131,7 @@ final readonly class RedisFilter implements Filter
     private function batch(iterable $values, bool $write): array
     {
         $this->info();
-        $size = min($this->options->batchSize, intdiv(2048, $this->original->dimensions->hashCount));
+        $size = $this->original->dimensions instanceof ScalableLayout ? 1 : min($this->options->batchSize, intdiv(2048, $this->original->dimensions->hashCount));
         $buffer = $results = [];
         foreach ($values as $value) {
             if (! is_int($value) && ! is_string($value)) {

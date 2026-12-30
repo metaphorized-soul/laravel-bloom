@@ -7,6 +7,7 @@ namespace SunnyNath\Bloom\Drivers\Database;
 use SunnyNath\Bloom\Core\Exceptions\CorruptFilter;
 use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedStorageFormat;
+use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterDimensions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
@@ -20,7 +21,7 @@ final readonly class DatabaseManifest
 
     public int $count;
 
-    public function __construct(public FilterName $name, public FilterDimensions $dimensions, public string $generation, public string $revision)
+    public function __construct(public FilterName $name, public FilterDimensions|ScalableLayout $dimensions, public string $generation, public string $revision)
     {
         $this->count = intdiv($dimensions->byteCount - 1, self::PAGE) + 1;
     }
@@ -39,6 +40,10 @@ final readonly class DatabaseManifest
     {
         $d = $this->dimensions;
 
+        if ($d instanceof ScalableLayout) {
+            return implode('|', ['database-sbf-v1:'.ScalableLayout::PROFILE, $options->namespace, $this->name->value, $this->generation, $this->revision, $d->code(), $d->byteCount]);
+        }
+
         return implode('|', [self::PROFILE, $options->namespace, $this->name->value, $this->generation, $this->revision, $d->options->capacity, bin2hex(pack('E', $d->options->errorRate)), $d->bitCount, $d->hashCount, $d->byteCount]);
     }
 
@@ -50,16 +55,24 @@ final readonly class DatabaseManifest
             throw new CorruptFilter('Invalid database descriptor checksum.');
         }
         $parts = explode('|', $body);
-        if ($parts[0] !== self::PROFILE) {
+        $scaled = $parts[0] === 'database-sbf-v1:'.ScalableLayout::PROFILE;
+        if (! $scaled && $parts[0] !== self::PROFILE) {
             throw new UnsupportedStorageFormat('Unsupported database profile.');
         }
-        if (count($parts) !== 10 || ! preg_match('/\A[a-f0-9]{32}\z/', $parts[3]) || ! preg_match('/\A[a-f0-9]{32}\z/', $parts[4]) || ! preg_match('/\A[a-f0-9]{16}\z/', $parts[6])) {
+        if (count($parts) !== ($scaled ? 7 : 10) || ! preg_match('/\A[a-f0-9]{32}\z/', $parts[3]) || ! preg_match('/\A[a-f0-9]{32}\z/', $parts[4]) || ! $scaled && ! preg_match('/\A[a-f0-9]{16}\z/', $parts[6])) {
             throw new CorruptFilter('Malformed database descriptor.');
         }
         try {
             $name = new FilterName($parts[2]);
-            $config = new FilterOptions(['capacity' => (int) $parts[5], 'error_rate' => unpack('E', hex2bin($parts[6]) ?: '')[1] ?? null]);
-            $d = new FilterDimensions($config, (int) $parts[7], (int) $parts[8]);
+            if ($scaled) {
+                $d = ScalableLayout::parse($parts[5], (int) $parts[6], $options->maxFilterBytes);
+            } else {
+                if (count($parts) !== 10) {
+                    throw new CorruptFilter;
+                }
+                $config = new FilterOptions(['capacity' => (int) $parts[5], 'error_rate' => unpack('E', hex2bin($parts[6]) ?: '')[1] ?? null]);
+                $d = new FilterDimensions($config, (int) $parts[7], (int) $parts[8]);
+            }
         } catch (\Throwable $e) {
             throw new CorruptFilter('Invalid database dimensions.', 0, $e);
         }

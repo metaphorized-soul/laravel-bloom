@@ -14,6 +14,7 @@ use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedStorageFormat;
 use SunnyNath\Bloom\Core\Hashing\IndexedHashGenerator;
+use SunnyNath\Bloom\Core\ValueObjects\FilterDimensions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 use SunnyNath\Bloom\Drivers\File\Disk;
@@ -268,6 +269,7 @@ final class FileStoreTest extends TestCase
         $disk = new Disk($s->options);
         $dir = $disk->folder($n);
         $m = Manifest::load($disk, $dir);
+        self::assertInstanceOf(FilterDimensions::class, $m->dimensions);
         $hash = new IndexedHashGenerator;
         $encode = new TypedValueEncoder;
         $pages = static fn (int $v) => array_map(static fn (int $p) => intdiv($p, 32768), $hash->indexes($encode->encode($v), $m->dimensions));

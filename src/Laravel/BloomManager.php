@@ -69,8 +69,8 @@ final class BloomManager
     public function createScalable(mixed $name, array $options = []): Filter
     {
         $key = $this->config->route(new FilterName($name));
-        if (in_array($this->config->driver($key)['driver'], ['file', 'database', 'redis', 'redisbloom'], true)) {
-            throw new UnsupportedCapability('Portable scalable creation is unavailable on persistent drivers.');
+        if ($this->config->driver($key)['driver'] === 'redisbloom') {
+            throw new UnsupportedCapability('Portable scalable creation is unavailable on native RedisBloom.');
         }
 
         return $this->driver($key)->createScalable($name, $options);

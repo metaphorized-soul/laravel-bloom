@@ -32,6 +32,11 @@ jobs:
       - run: python tests/reference_pages.py
       - run: python tests/file_paths.py
       - run: php -n -d memory_limit=16M tests/File/memory.php
+      - run: php -d memory_limit=12M tests/Scalable/pageKeys.php
+      - run: php tests/Scalable/layout.php
+      - run: python tests/Scalable/interrupt.py
+      - run: python tests/Scalable/run.py file
+      - run: python tests/Scalable/run.py sqlite
       - run: python tests/file_process.py
       - run: php -d memory_limit=12M tests/Database/bounded.php
       - run: php -d memory_limit=12M tests/Database/bounded.php UTF-16le

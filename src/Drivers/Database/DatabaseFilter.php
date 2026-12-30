@@ -11,8 +11,11 @@ use SunnyNath\Bloom\Core\Enums\Insertion;
 use SunnyNath\Bloom\Core\Enums\Membership;
 use SunnyNath\Bloom\Core\Exceptions\MemoryLimitExceeded;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
+use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
+use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
 use SunnyNath\Bloom\Core\ValueObjects\FilterStatistics;
+use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterStatistics;
 
 final readonly class DatabaseFilter implements Filter
 {
@@ -31,10 +34,23 @@ final readonly class DatabaseFilter implements Filter
         return $this->tx->run(false, fn () => new FilterInfo($this->original->name, $this->head()->dimensions->options, Capability::Clear, Capability::Delete, Capability::Rebuild));
     }
 
+    public function scalableStatistics(): ?ScalableFilterStatistics
+    {
+        return $this->tx->run(false, function () {
+            $head = $this->head();
+
+            return $head->dimensions instanceof ScalableLayout ? $head->dimensions->stats((new DatabasePages($this->tx, $head))->read([0])[0]) : null;
+        });
+    }
+
     public function statistics(): FilterStatistics
     {
         return $this->tx->run(false, function () {
             $head = $this->head();
+
+            if ($head->dimensions instanceof ScalableLayout) {
+                throw new UnsupportedCapability;
+            }
 
             return new FilterStatistics($head->dimensions, (new DatabasePages($this->tx, $head))->verify(), 'typed-v1');
         });
@@ -45,13 +61,21 @@ final readonly class DatabaseFilter implements Filter
     private function block(array $values, bool $write): array
     {
         $limit = ini_parse_quantity((string) ini_get('memory_limit'));
-        if ($limit > 0 && $limit - memory_get_usage(true) < 4194304 + 16384 * min($this->original->count, count($values) * $this->original->dimensions->hashCount)) {
+        if ($limit > 0 && $limit - memory_get_usage(true) < 4194304 + 16384 * min($this->original->count, count($values) * ($this->original->dimensions instanceof ScalableLayout ? 1 : $this->original->dimensions->hashCount))) {
             throw new MemoryLimitExceeded('Insufficient database batch headroom.');
         }
 
         return $this->tx->run($write, function () use ($values, $write) {
             $head = $this->head();
             $pages = new DatabasePages($this->tx, $head);
+            if ($head->dimensions instanceof ScalableLayout) {
+                $result = $head->dimensions->operate($pages->read([0])[0], $values[0], $write, $pages->read(...), $pages->replace(...));
+                if ($write) {
+                    (new DatabaseManifest($head->name, $head->dimensions, $head->generation, DatabaseManifest::nonce()))->save($this->tx, false);
+                }
+
+                return [$result];
+            }
             $kernel = new PortableKernel($head->dimensions, $pages);
             $indices = $masks = [];
             foreach ($values as $value) {
@@ -94,9 +118,13 @@ final readonly class DatabaseFilter implements Filter
     private function batch(iterable $values, bool $write): array
     {
         $this->info();
-        $size = min($this->tx->options->batchSize, intdiv(4096, $this->original->dimensions->hashCount));
-        if ($this->original->count > self::MAX_PAGES) {
-            $size = min($size, intdiv(self::MAX_PAGES, $this->original->dimensions->hashCount));
+        if ($this->original->dimensions instanceof ScalableLayout) {
+            $size = 1;
+        } else {
+            $size = min($this->tx->options->batchSize, intdiv(4096, $this->original->dimensions->hashCount));
+            if ($this->original->count > self::MAX_PAGES) {
+                $size = min($size, intdiv(self::MAX_PAGES, $this->original->dimensions->hashCount));
+            }
         }
         $buffer = $results = [];
         foreach ($values as $value) {

@@ -13,6 +13,7 @@ use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedStorageFormat;
+use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use Throwable;
 
@@ -67,6 +68,20 @@ final class DatabaseTransaction
         }
         if ($generation !== null && $head->generation !== $generation) {
             throw new StaleFilterHandle;
+        }
+
+        if ($head->dimensions instanceof ScalableLayout) {
+            // Composite primary key uniqueness proves completeness only for integer keys.
+            $integer = $this->engine === 'sqlite' ? "typeof(page_no)='integer' AND " : '';
+            $limit = $head->count + 1;
+            $sql = "SELECT COUNT(*) AS total, COUNT(CASE WHEN valid_page=1 THEN 1 END) AS valid_count
+                FROM (SELECT CASE WHEN {$integer}page_no BETWEEN 0 AND ? THEN 1 ELSE 0 END AS valid_page
+                FROM {$p}pages WHERE filter_id=? LIMIT $limit) page_keys";
+            $counts = $this->sql($sql, [$head->count - 1, $key])->fetch(PDO::FETCH_NUM);
+            $expected = [$head->count, (string) $head->count];
+            if (! $counts || ! in_array($counts[0], $expected, true) || ! in_array($counts[1], $expected, true)) {
+                throw new CorruptFilter('Incomplete scalable page set.');
+            }
         }
 
         return $head;

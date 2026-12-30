@@ -1,6 +1,6 @@
 # Portable scalable filters
 
-Use a standard filter for a known size and a single mask lookup. A scalable filter keeps every earlier bitmap and grows on demand. This first implementation is volatile. There is no file, SQL, Redis bitmap or RedisBloom adapter for it.
+Use a standard filter for a known size and a single mask lookup. A scalable filter keeps every earlier bitmap and grows on demand. Use [persistent storage](scalable-persistence.md) for file, SQL and ordinary Redis. Native RedisBloom has separate semantics.
 
 ## Design decision
 
@@ -34,7 +34,7 @@ Pass an array to ScalableFilterOptions. The first two options reuse FilterOption
 
 Use `ScalableFilterSizer::layer($options, $i)` for a zero-based plan without bitmap allocation. The configured maximum is a ceiling. Some later layers may be impossible. Every requested layer must meet the standard minimum rate, at most 64 positions and at most 2^47−1 usable bits and capacity. At most 64 such capacities or bit counts fit comfortably within signed 64-bit totals. Planning checks mathematical feasibility. Allocation also checks physical limits. For constrained hosts reduce initial capacity and both byte ceilings. A configured quota refusal raises MemoryLimitExceeded. Invalid dimensions, probability exhaustion and the bitset PHP headroom guard raise InvalidConfiguration. Catch failures and consult the authoritative data. A denied insertion is not acknowledged.
 
-An active bitmap can become unusually dense, particularly with permissive targets. If every probe is positive, no state-changing insertion can trigger growth. Monitor occupancy and rebuild from source with suitable options. Earlier positives cannot be removed individually.
+An active bitmap can become unusually dense, particularly with permissive targets. If every probe is positive, no state-changing insertion can trigger growth. Monitor occupancy and rebuild from source with suitable options. Earlier positives cannot be removed individually. The immutable saturated flag is true if any layer is full. In particular capacity 2, error_rate 0.9 and tightening_ratio 0.1 give two bits. Integers 0 and 3 fill them. Every lookup then returns possibly present. Additional layers cannot restore discrimination. Rebuild from authoritative data with safer dimensions.
 
 ## Stores and Laravel
 
@@ -64,11 +64,11 @@ $events->add('1');
 $possible = Bloom::open('events')->mightContain('1');
 ```
 
-Use a memory route or select a named memory store explicitly. Manager routing and configured sizing defaults still apply. Custom stores can implement ScalableCreation. Unsupported stores raise UnsupportedCapability when asked to create scalable layers. Explicit driver resolution still requires a valid backend. Memory lasts only for the owning scope. Artisan info recognizes an existing layered memory handle in that scope. Separate Artisan processes cannot share it. No new creation command exists.
+Select memory, file, database or ordinary Redis. Manager routing and configured sizing defaults still apply. Custom stores can implement ScalableCreation. Unsupported stores raise UnsupportedCapability when asked to create scalable layers. Explicit driver resolution still requires a valid backend. Memory lasts only for the owning scope. Artisan info recognizes an existing layered memory handle in that scope. Separate Artisan processes cannot share it. Use bloom:create --scalable for persistent stores.
 
 ## Reading statistics
 
-The immutable snapshot includes options, layers, per-layer changes, activeLayer (zero-based), capacity, bits, occupied, bytes, remainingBytes and occupancy (occupied divided by all usable bits). Each layer provides its own dimensions, requested rate, hash count, bytes, occupancy and conditionalErrorRate. allocatedRate sums allocated targets. estimatedAtCapacity sums design estimates and estimatedRate sums conditional occupancy estimates, both capped at one. They are model-based union estimates. Empirical rates come only from measured negative probes. A negative lookup visits every layer, paying the sum of their individual hashing and test costs. Earlier exits depend on workload. See [future storage design](scalable-persistence.md).
+The immutable snapshot includes options, layers, per-layer changes, activeLayer (zero-based), capacity, bits, occupied, bytes, remainingBytes and occupancy (occupied divided by all usable bits). Each layer provides its own dimensions, requested rate, hash count, bytes, occupancy and conditionalErrorRate. allocatedRate sums allocated targets. estimatedAtCapacity sums design estimates and estimatedRate sums conditional occupancy estimates, both capped at one. They are model-based union estimates. Empirical rates come only from measured negative probes. A negative lookup visits every layer, paying the sum of their individual hashing and test costs. Earlier exits depend on workload. See [persistent storage](scalable-persistence.md).
 
 ## Reproduction
 

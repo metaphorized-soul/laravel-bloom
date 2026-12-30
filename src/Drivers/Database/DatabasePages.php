@@ -9,6 +9,7 @@ use SunnyNath\Bloom\Core\Contracts\BitStorage;
 use SunnyNath\Bloom\Core\Exceptions\CorruptFilter;
 use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
+use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 
 /** @internal Validated, transaction-local page set. */
 final class DatabasePages implements BitStorage
@@ -82,10 +83,44 @@ final class DatabasePages implements BitStorage
         return $total;
     }
 
+    /** @param list<int> $ids
+     * @return array<int,string> */
+    public function read(array $ids): array
+    {
+        $this->load($ids);
+        $data = [];
+        foreach ($ids as $id) {
+            $data[$id] = $this->pages[$id]->bytes();
+            unset($this->pages[$id]);
+        }
+
+        return $data;
+    }
+
+    /** @param array<int,string> $data */
+    public function replace(array $data): void
+    {
+        foreach (array_chunk($data, self::WRITE_LIMIT, true) as $group) {
+            $this->write($group, false);
+        }
+    }
+
     public function verify(): int
     {
         if ((int) $this->tx->sql("SELECT COUNT(*) FROM {$this->table} WHERE filter_id=?", [$this->id])->fetchColumn() !== $this->head->count) {
             throw new CorruptFilter('Unexpected database page count.');
+        }
+        if ($this->head->dimensions instanceof ScalableLayout) {
+            $this->head->dimensions->verify(function (int $i) {
+                if (! isset($this->pages[$i])) {
+                    $this->pages = [];
+                    $this->load(range($i, min($this->head->count - 1, $i + 63)));
+                }
+
+                return $this->pages[$i]->bytes();
+            });
+
+            return 0;
         }
         $total = 0;
         for ($i = 0; $i < $this->head->count; $i += 64) {

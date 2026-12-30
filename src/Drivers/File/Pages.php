@@ -7,6 +7,7 @@ namespace SunnyNath\Bloom\Drivers\File;
 use SunnyNath\Bloom\Core\Contracts\BitStorage;
 use SunnyNath\Bloom\Core\Exceptions\CorruptFilter;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
+use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 
 /** @internal One locked transaction. */
 final class Pages implements BitStorage
@@ -33,6 +34,9 @@ final class Pages implements BitStorage
                 throw new CorruptFilter('Mismatched data generation.');
             }
             $pages = new self($head, $h);
+            if ($head->dimensions instanceof ScalableLayout) {
+                $head->dimensions->stats($pages->read([0])[0]);
+            }
             $result = $action($pages);
             if ($write) {
                 $pages->save();
@@ -113,8 +117,39 @@ final class Pages implements BitStorage
         }
     }
 
+    /** @param list<int> $ids
+     * @return array<int,string> */
+    public function read(array $ids): array
+    {
+        foreach ($ids as $id) {
+            $this->load($id);
+        }
+
+        return array_intersect_key($this->cache, array_flip($ids));
+    }
+
+    /** @param array<int,string> $dirty */
+    public function replace(array $dirty): void
+    {
+        foreach ($dirty as $id => $data) {
+            $this->cache[$id] = $data;
+            $this->dirty[$id] = true;
+        }
+    }
+
     public function verify(): void
     {
+        if ($this->head->dimensions instanceof ScalableLayout) {
+            $this->head->dimensions->verify(function (int $i) {
+                $this->load($i);
+                $bytes = $this->cache[$i];
+                unset($this->cache[$i]);
+
+                return $bytes;
+            });
+
+            return;
+        }
         for ($i = 0; $i < $this->head->count(); $i++) {
             $this->load($i);
             unset($this->cache[$i]);

@@ -34,6 +34,18 @@ final class ScalableTest extends TestCase
         self::fail('Expected '.$expected);
     }
 
+    public function test_saturation(): void
+    {
+        $f = ScalableBloomFilter::create(new FilterName('tiny'), new ScalableFilterOptions(['capacity' => 2, 'error_rate' => 0.9, 'tightening_ratio' => 0.1]));
+        self::assertFalse($f->statistics()->saturated);
+        self::assertSame([Insertion::Changed, Insertion::Changed], $f->addMany([0, 3]));
+        self::assertTrue($f->statistics()->saturated);
+        self::assertSame(2, $f->statistics()->bits);
+        self::assertSame(Insertion::Unchanged, $f->add('anything'));
+        self::assertTrue($f->mightContain('another'));
+        self::assertCount(1, $f->statistics()->layers);
+    }
+
     public function test_validation(): void
     {
         foreach ([['capacity' => 0], ['capacity' => -1], ['capacity' => '1'], ['capacity' => PHP_INT_MAX], ['growth_factor' => 1], ['growth_factor' => 2.0], ['max_layers' => 65], ['max_layers' => false], ['max_layers' => 0], ['max_bytes' => 0], ['max_layer_bytes' => -1], ['unknown' => 1], ['error_rate' => 1e-300], ['tightening_ratio' => 1e-300, 'capacity' => 0]] as $bad) {

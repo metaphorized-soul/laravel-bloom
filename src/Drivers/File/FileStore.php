@@ -13,6 +13,7 @@ use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
 use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Contracts\RebuildFilter;
+use SunnyNath\Bloom\Core\Contracts\ScalableCreation;
 use SunnyNath\Bloom\Core\Exceptions\FilterAlreadyExists;
 use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
 use SunnyNath\Bloom\Core\Exceptions\IncompatibleConfiguration;
@@ -21,10 +22,12 @@ use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
+use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
+use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterOptions;
 
-final readonly class FileStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
+final readonly class FileStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter, ScalableCreation
 {
     public const FORMAT = 'file-v1';
 
@@ -39,6 +42,13 @@ final readonly class FileStore implements ClearFilter, ConditionalLifecycle, Del
      * @throws InvalidConfiguration
      * @throws StorageFailure
      */
+    public function createScalable(FilterName $name, ScalableFilterOptions $options = new ScalableFilterOptions): FileFilter
+    {
+        return $this->resolve($name, $options->initial, true, new ScalableLayout($options, $this->options->maxFilterBytes));
+    }
+
+    /** @throws InvalidConfiguration
+     * @throws StorageFailure */
     public function create(FilterName $name, FilterOptions $options = new FilterOptions): FileFilter
     {
         return $this->resolve($name, $options, true);
@@ -54,29 +64,29 @@ final readonly class FileStore implements ClearFilter, ConditionalLifecycle, Del
         return $this->disk->locked(false, fn () => new FileFilter($this->disk, $name, $this->current($name)->generation));
     }
 
-    private function resolve(FilterName $name, FilterOptions $options, bool $exclusive): FileFilter
+    private function resolve(FilterName $name, FilterOptions $options, bool $exclusive, ?ScalableLayout $layout = null): FileFilter
     {
-        return $this->disk->locked(true, function () use ($name, $options, $exclusive) {
+        return $this->disk->locked(true, function () use ($name, $options, $exclusive, $layout) {
             $folder = $this->disk->folder($name);
             if ($this->present($folder)) {
                 $head = $this->current($name);
                 if ($exclusive) {
                     throw new FilterAlreadyExists;
                 }
-                if ($head->dimensions->options != $options) {
+                if ($head->dimensions instanceof ScalableLayout || $head->dimensions->options != $options) {
                     throw new IncompatibleConfiguration;
                 }
             } else {
                 if (count($this->entries()) >= $this->options->maxFilters) {
                     throw new InvalidConfiguration('Scope filter limit reached.');
                 }
-                $d = FilterSizer::calculate($options);
-                $bits = BinaryBitSet::create($d->bitCount, $this->options->maxFilterBytes);
+                $d = $layout ?? FilterSizer::calculate($options);
+                $image = $layout?->image() ?? BinaryBitSet::create($d->bitCount, $this->options->maxFilterBytes)->bytes();
                 $head = new Manifest($name, $d, random_bytes(16), 0);
                 $stage = $this->disk->dir.'/stage';
                 $this->cleanup($stage);
                 Disk::ok(mkdir($stage, 0700));
-                Pages::build($head, $stage, $bits->bytes());
+                Pages::build($head, $stage, $image);
                 $head->publish($this->disk, $stage);
                 Disk::ok(rename($stage, $folder));
             }
@@ -229,12 +239,17 @@ final readonly class FileStore implements ClearFilter, ConditionalLifecycle, Del
     {
         $old = $this->disk->locked(false, fn () => $this->expected($name, $generation));
         $d = $old->dimensions;
-        $bits = BinaryBitSet::create($d->bitCount, $this->options->maxFilterBytes);
-        $kernel = new PortableKernel($d, $bits);
-        foreach ($values as $value) {
-            $kernel->add($value);
+        if ($d instanceof ScalableLayout) {
+            $image = $d->image($values);
+        } else {
+            $bits = BinaryBitSet::create($d->bitCount, $this->options->maxFilterBytes);
+            $kernel = new PortableKernel($d, $bits);
+            foreach ($values as $value) {
+                $kernel->add($value);
+            }
+            $image = $bits->bytes();
         }
-        $this->disk->locked(true, function () use ($name, $old, $bits, $generation) {
+        $this->disk->locked(true, function () use ($name, $old, $image, $generation) {
             try {
                 $current = $this->expected($name, $generation);
             } catch (FilterNotFound $e) {
@@ -245,7 +260,7 @@ final readonly class FileStore implements ClearFilter, ConditionalLifecycle, Del
             }
             $folder = $this->disk->folder($name);
             $head = new Manifest($name, $old->dimensions, random_bytes(16), 1 - $old->bank);
-            Pages::build($head, $folder, $bits->bytes());
+            Pages::build($head, $folder, $image);
             // Rename can commit even when publication throws. Never guess which bank survived.
             $head->publish($this->disk, $folder);
             Disk::remove($folder.'/'.$old->bank);

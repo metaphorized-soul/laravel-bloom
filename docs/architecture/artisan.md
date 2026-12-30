@@ -1,5 +1,7 @@
 # Operating Laravel Bloom
 
+See [portable scalable creation, flags and JSON](scalable-persistence.md) for bloom:create --scalable and bloom:info --layers.
+
 Follow the [local Composer installation and discovery steps](laravel-integration.md). Laravel discovers the provider. If discovery is disabled register `SunnyNath\Bloom\Laravel\Providers\BloomServiceProvider` manually. Only the console registers commands. Listing commands, asking for help and caching configuration do not open a Bloom store. The standalone PHP API needs neither Artisan nor Laravel.
 
 ## Start with private local storage

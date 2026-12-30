@@ -13,15 +13,18 @@ use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
 use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Contracts\RebuildFilter;
+use SunnyNath\Bloom\Core\Contracts\ScalableCreation;
 use SunnyNath\Bloom\Core\Exceptions\FilterAlreadyExists;
 use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
 use SunnyNath\Bloom\Core\Exceptions\IncompatibleConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
+use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
+use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterOptions;
 
-final readonly class RedisStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter
+final readonly class RedisStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter, ScalableCreation
 {
     public const FORMAT = 'redis-v1';
 
@@ -55,6 +58,11 @@ final readonly class RedisStore implements ClearFilter, ConditionalLifecycle, De
         }
     }
 
+    public function createScalable(FilterName $name, ScalableFilterOptions $options = new ScalableFilterOptions): RedisFilter
+    {
+        return $this->resolve($name, $options->initial, true, new ScalableLayout($options, $this->options->maxFilterBytes));
+    }
+
     public function create(FilterName $name, FilterOptions $options = new FilterOptions): RedisFilter
     {
         return $this->resolve($name, $options, true);
@@ -65,15 +73,15 @@ final readonly class RedisStore implements ClearFilter, ConditionalLifecycle, De
         return $this->resolve($name, $options, false);
     }
 
-    private function resolve(FilterName $name, FilterOptions $options, bool $exclusive): RedisFilter
+    private function resolve(FilterName $name, FilterOptions $options, bool $exclusive, ?ScalableLayout $layout = null): RedisFilter
     {
-        $next = new RedisManifest($this->options, $name, FilterSizer::calculate($options), RedisManifest::nonce(), RedisManifest::nonce());
-        $result = $this->connection->run($this->options, 'create', $name->value, data: $next->body, next: $next->revision);
+        $next = new RedisManifest($this->options, $name, $layout ?? FilterSizer::calculate($options), RedisManifest::nonce(), RedisManifest::nonce());
+        $result = $this->connection->run($this->options, 'create', $name->value, data: $next->body, next: $next->revision, bytes: $layout?->image() ?? '');
         $head = RedisManifest::parse($this->options, $result[0] ?? '', $result[1] ?? '', $name);
         if (isset($result[2]) && $exclusive) {
             throw new FilterAlreadyExists;
         }
-        if ($head->dimensions->options != $options) {
+        if (($layout === null && $head->dimensions instanceof ScalableLayout) || $head->dimensions->options != $options) {
             throw new IncompatibleConfiguration;
         }
 
@@ -100,7 +108,14 @@ final readonly class RedisStore implements ClearFilter, ConditionalLifecycle, De
 
     public function verify(FilterName $name): void
     {
-        $this->connection->run($this->options, 'verify', $name->value, $this->current($name)->body);
+        $h = $this->current($name);
+        if ($h->dimensions instanceof ScalableLayout) {
+            $data = $this->connection->run($this->options, 'stats', $name->value, $h->body)[0];
+            $h->dimensions->verify(static fn (int $i) => substr($data, $i * 4096, 4096));
+
+            return;
+        }
+        $this->connection->run($this->options, 'verify', $name->value, $h->body);
     }
 
     public function clear(FilterName $name): void
@@ -116,6 +131,11 @@ final readonly class RedisStore implements ClearFilter, ConditionalLifecycle, De
     public function rebuild(FilterName $name, iterable $values): void
     {
         $head = $this->current($name);
+        if ($head->dimensions instanceof ScalableLayout) {
+            $this->replace($head, $head->dimensions->image($values));
+
+            return;
+        }
         $set = BinaryBitSet::create($head->dimensions->bitCount, $this->options->maxFilterBytes);
         $kernel = new PortableKernel($head->dimensions, $set);
         foreach ($values as $value) {
@@ -126,6 +146,9 @@ final readonly class RedisStore implements ClearFilter, ConditionalLifecycle, De
 
     private function replace(RedisManifest $head, string $bytes, bool $clear = false): void
     {
+        if ($bytes === '' && $head->dimensions instanceof ScalableLayout) {
+            $bytes = $head->dimensions->image();
+        }
         $next = new RedisManifest($this->options, $head->name, $head->dimensions, RedisManifest::nonce(), RedisManifest::nonce());
         $this->connection->run($this->options, $clear ? 'clear' : 'replace', $head->name->value, $head->body, $head->revision, $next->body, $next->revision, $bytes);
     }

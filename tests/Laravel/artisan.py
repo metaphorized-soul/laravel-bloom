@@ -94,6 +94,34 @@ def lifecycle():
     assert 'FAIL' not in checks
     if client:
         assert checks['noeviction'] == 'PASS'
+    if driver != 'redisbloom':
+        assert checks['portable_scalable'] == 'PASS'
+        call('create','scaled','--growth-factor=2',code=2)
+        call('create','scaled','--scalable','--capacity=1','--growth-factor=2','--tightening-ratio=0.5','--max-layers=4')
+        for v in ['a','b','c','d']:
+            call('add','scaled',v)
+        detail=call('info','scaled','--layers')['data']
+        assert detail['type']=='scalable' and detail['layer_count']==len(detail['layers'])==3
+        assert detail['reserved_layer_count']==4 and detail['remaining_reserved_layers']==1
+        assert detail['reservation_bytes']==4096+detail['reserved_bitmap_bytes']
+        assert detail['can_expand'] and detail['logical_remaining_bytes']==detail['remaining_bytes']
+        assert call('list')['data']['names']==['scaled']
+        assert call('create','single','--scalable','--capacity=1','--max-layers=1')['warnings']
+        limited=call('info','single')
+        assert limited['warnings'] and not limited['data']['can_expand'] and not limited['data']['rollover_required']
+        call('add','single','value')
+        assert call('info','single')['data']['rollover_required']
+        call('delete','single','--force')
+        call('create','sat','--scalable','--capacity=2','--error-rate=0.9','--tightening-ratio=0.1','--max-layers=2')
+        for value in ['0','3']:
+            call('add','sat',value,'--type=int')
+        saturated=call('info','sat')
+        assert saturated['data']['saturated'] and not saturated['data']['can_expand'] and saturated['warnings']
+        call('delete','sat','--force')
+        call('check','scaled','a')
+        call('clear','scaled','--force')
+        call('check','scaled','a',code=3)
+        call('delete','scaled','--force')
     call('check', 'users', 'secret-canary', code=1)
     assert call('list')['data']['names'] == []
     call('create', 'users', '--capacity=10000', '--error-rate=1e-3')

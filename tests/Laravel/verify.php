@@ -101,7 +101,7 @@ try {
     $manager = $app->make(Lookup::class)->bloom;
     verify($manager === Bloom::getFacadeRoot());
     if (! $partial) {
-        foreach (['file', 'database', 'redis', 'redisbloom'] as $driver) {
+        foreach (['redisbloom'] as $driver) {
             $settings = $config;
             $settings['default'] = $driver;
             $testManager = new BloomManager($app, $app->make(DriverRegistry::class), new Configuration($settings));

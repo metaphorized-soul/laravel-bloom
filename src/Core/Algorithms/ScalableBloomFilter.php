@@ -25,8 +25,6 @@ final class ScalableBloomFilter implements Filter
 
     private readonly TypedValueEncoder $encoder;
 
-    private readonly IndexedHashGenerator $hash;
-
     private readonly FilterInfo $info;
 
     /** @var non-empty-list<array{FilterDimensions,BinaryBitSet}> */
@@ -40,7 +38,7 @@ final class ScalableBloomFilter implements Filter
     private function __construct(FilterName $name, public readonly ScalableFilterOptions $options)
     {
         $this->encoder = new TypedValueEncoder;
-        $this->hash = new IndexedHashGenerator;
+
         $this->info = new FilterInfo($name, $options->initial);
         $d = ScalableFilterSizer::layer($options, 0);
         $this->layers = [[$d, $this->allocate($d, $options->maxBytes)]];
@@ -51,13 +49,13 @@ final class ScalableBloomFilter implements Filter
 
     public function __serialize(): never
     {
-        throw new UnsupportedCapability('Scalable persistence unavailable.');
+        throw new UnsupportedCapability('Object serialization is unsupported. Use a scalable store.');
     }
 
     /** @param array<array-key,mixed> $data */
     public function __unserialize(array $data): never
     {
-        throw new UnsupportedCapability('Scalable persistence unavailable.');
+        throw new UnsupportedCapability('Object serialization is unsupported. Use a scalable store.');
     }
 
     public static function create(FilterName $name, ScalableFilterOptions $options = new ScalableFilterOptions): self
@@ -74,15 +72,27 @@ final class ScalableBloomFilter implements Filter
         return BinaryBitSet::create($d->bitCount, $this->options->maxLayerBytes);
     }
 
+    /** @internal Packed staging payload without page metadata. */
+    public function bitmapBytes(): string
+    {
+        $data = '';
+        foreach ($this->layers as [,$bits]) {
+            $data .= $bits->bytes();
+        }
+
+        return $data;
+    }
+
     public function byteCount(): int
     {
         return $this->bytes;
     }
 
-    /** @return list<int> */
-    private function positions(string $frame, int $index, FilterDimensions $dimensions): array
+    /** @internal
+     * @return list<int> */
+    public static function positions(string $frame, int $index, FilterDimensions $dimensions): array
     {
-        return $this->hash->indexes("SBF\x01".pack('N', $index).$frame, $dimensions);
+        return (new IndexedHashGenerator)->indexes("SBF\x01".pack('N', $index).$frame, $dimensions);
     }
 
     public function check(mixed $value): Membership
@@ -90,7 +100,7 @@ final class ScalableBloomFilter implements Filter
         $frame = $this->encoder->encode($value);
         for ($i = count($this->layers) - 1; $i >= 0; $i--) {
             [$d,$bits] = $this->layers[$i];
-            if ($bits->testAll($this->positions($frame, $i, $d))) {
+            if ($bits->testAll(self::positions($frame, $i, $d))) {
                 return Membership::PossiblyPresent;
             }
         }
@@ -110,12 +120,12 @@ final class ScalableBloomFilter implements Filter
         $i = count($this->layers) - 1;
         for ($j = 0; $j < $i; $j++) {
             [$d,$bits] = $this->layers[$j];
-            if ($bits->testAll($this->positions($frame, $j, $d))) {
+            if ($bits->testAll(self::positions($frame, $j, $d))) {
                 return Insertion::Unchanged;
             }
         }
         [$d,$bits] = $this->layers[$i];
-        $mask = $this->positions($frame, $i, $d);
+        $mask = self::positions($frame, $i, $d);
         if ($this->changes[$i] < $d->options->capacity) {
             if (! $bits->setMany($mask)) {
                 return Insertion::Unchanged;
@@ -132,7 +142,7 @@ final class ScalableBloomFilter implements Filter
         }
         $next = ScalableFilterSizer::layer($this->options, $i);
         $new = $this->allocate($next, min($available, $this->options->maxBytes - $this->bytes));
-        $new->setMany($this->positions($frame, $i, $next));
+        $new->setMany(self::positions($frame, $i, $next));
         $this->layers[] = [$next, $new];
         $this->changes[] = 1;
         $this->bytes += $next->byteCount;

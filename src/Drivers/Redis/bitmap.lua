@@ -178,6 +178,42 @@ local function run()
         return {'ok',h.body,h.rev,'existing'}
     end
     if expected~=h.body then return {op=='replace' and 'conflict' or 'stale'} end
+    if op=='snapshot' then
+        catalogue()
+        for i=1,h.count-1 do
+            local id=pageId(i)
+            requireValid(call('HSTRLEN',key,id)==40+math.min(pageSize,h.bytes-i*pageSize))
+            persistent(id)
+        end
+        return {'ok',page(h,0),h.rev}
+    end
+    if op=='readPages' or op=='writePages' then
+        if revision~=h.rev then return {'conflict'} end
+        requireValid(#ARGV[5]<=2048 and h.body:match('^redis%-sbf%-v1:'))
+        local reply,args,seen,offset={'ok'},{},{},1
+        for id in ARGV[5]:gmatch('%d+') do
+            local i=tonumber(id)
+            requireValid(i<h.count and not seen[i])
+            seen[i]=true
+            local before=page(h,i)
+            if op=='readPages' then
+                reply[#reply+1]=before
+            else
+                local data=ARGV[7]:sub(offset,offset+#before-1)
+                validatePage(h,i,data)
+                args[#args+1]=pageId(i)
+                args[#args+1]=packPage(h,i,data)
+                offset=offset+#before
+            end
+        end
+        if op=='writePages' then
+            requireValid(seen[0] and offset==#ARGV[7]+1)
+            args[#args+1]='m:'..name
+            args[#args+1]=metadata(h,ARGV[6],h.slot)
+            call('HSET',key,unpack(args))
+        end
+        return reply
+    end
     if op=='info' then return {'ok'} end
     if op=='add' or op=='check' then return batch(h) end
     if op=='replace' and revision~=h.rev then return {'conflict'} end
@@ -196,7 +232,7 @@ local function run()
         return {'ok'}
     end
     -- Conditional clear consumes no previous bits. The body fence above binds its generation.
-    requireValid(op=='replace' or (op=='clear' and ARGV[7]==''))
+    requireValid(op=='replace' or (op=='clear' and (ARGV[7]=='' or h.body:match('^redis%-sbf%-v1:'))))
     local nextHead=shape(ARGV[5])
     requireValid(nextHead.bits==h.bits and nextHead.k==h.k)
     return publish(nextHead,h.slot)
