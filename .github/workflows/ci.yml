@@ -39,6 +39,13 @@ jobs:
       - run: php -d memory_limit=12M tests/Scalable/pageKeys.php
       - run: php tests/Scalable/layout.php
       - run: python tests/Scalable/interrupt.py
+      - run: php -d memory_limit=24M tests/Counting/integrity.php
+      - run: python tests/Counting/large.py
+      - run: python tests/Counting/interrupt.py
+      - run: python tests/Counting/races.py file
+      - run: python tests/Counting/races.py sqlite
+      - run: python tests/Counting/run.py file
+      - run: python tests/Counting/run.py sqlite
       - run: python tests/Scalable/run.py file
       - run: python tests/Scalable/run.py sqlite
       - run: python tests/file_process.py

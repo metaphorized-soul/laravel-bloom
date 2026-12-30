@@ -34,7 +34,7 @@ assert($filter->mightContain('alice'));
 assert($filter->countingStatistics()->occurrences === 1);
 ```
 
-In Laravel use `Bloom::driver('memory')->createCounting('users', ['capacity' => 10000])` or `Bloom::createCounting('users')` with a memory route. Memory ends with the store scope. Persistent drivers refuse creation. Rebuild from every outstanding occurrence, including duplicates.
+In Laravel use `Bloom::driver('memory')->createCounting('users', ['capacity' => 10000])` or `Bloom::createCounting('users')` with a memory route. Memory ends with the store scope. File, database and ordinary Redis support [persistent counting](docs/architecture/counting-persistence.md). Native RedisBloom refuses it. Durable callers must save the complete operation token before dispatch. Rebuild from every outstanding occurrence, including duplicates.
 
 Widths of 4, 8 and 16 bits allow 15, 255 and 65535 contributions per position. At a fixed shape, the packed cost is approximately the width times standard bitmap storage. Overflow and numerical underflow throw before changing the item. See [counting, limits and probability](docs/architecture/counting.md).
 

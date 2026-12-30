@@ -9,6 +9,7 @@ use SunnyNath\Bloom\Core\Contracts\BitStorage;
 use SunnyNath\Bloom\Core\Exceptions\CorruptFilter;
 use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
+use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 
 /** @internal Validated, transaction-local page set. */
@@ -60,6 +61,9 @@ final class DatabasePages implements BitStorage
                 if (! isset($pending[$i]) || (string) $i !== (string) $row['page_no'] || ! is_string($data) || strlen($data) !== $this->head->size($i) || $row['checksum'] !== $this->digest($i, $data)) {
                     throw new CorruptFilter('Invalid database page.');
                 }
+                if ($i === 0 && $this->head->dimensions instanceof CountingLayout && CountingLayout::revision($data) !== $this->head->revision) {
+                    throw new CorruptFilter('Counting revision mismatch.');
+                }
                 $bits = min(32768, $this->bitCount() - 32768 * $i);
                 if (ord($data[-1]) & ((1 << ((8 - $bits % 8) % 8)) - 1)) {
                     throw new CorruptFilter('Invalid database padding.');
@@ -110,7 +114,7 @@ final class DatabasePages implements BitStorage
         if ((int) $this->tx->sql("SELECT COUNT(*) FROM {$this->table} WHERE filter_id=?", [$this->id])->fetchColumn() !== $this->head->count) {
             throw new CorruptFilter('Unexpected database page count.');
         }
-        if ($this->head->dimensions instanceof ScalableLayout) {
+        if (($this->head->dimensions instanceof ScalableLayout || $this->head->dimensions instanceof CountingLayout)) {
             $this->head->dimensions->verify(function (int $i) {
                 if (! isset($this->pages[$i])) {
                     $this->pages = [];

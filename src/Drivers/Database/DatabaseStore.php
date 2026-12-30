@@ -9,6 +9,7 @@ use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
 use SunnyNath\Bloom\Core\Algorithms\PortableKernel;
 use SunnyNath\Bloom\Core\Contracts\ClearFilter;
 use SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle;
+use SunnyNath\Bloom\Core\Contracts\CountingCreation;
 use SunnyNath\Bloom\Core\Contracts\DeleteFilter;
 use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
@@ -23,12 +24,14 @@ use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
+use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
+use SunnyNath\Bloom\Core\ValueObjects\CountingFilterOptions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterOptions;
 
-final readonly class DatabaseStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter, ScalableCreation
+final readonly class DatabaseStore implements ClearFilter, ConditionalLifecycle, CountingCreation, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter, ScalableCreation
 {
     public const FORMAT = 'database-v1';
 
@@ -41,7 +44,7 @@ final readonly class DatabaseStore implements ClearFilter, ConditionalLifecycle,
 
     public function open(FilterName $name): DatabaseFilter
     {
-        return $this->tx->run(false, fn () => new DatabaseFilter($this->tx, $this->tx->current($name)));
+        return $this->tx->run(false, fn () => $this->handle($this->tx->current($name)));
     }
 
     public function exists(FilterName $name): bool
@@ -70,7 +73,29 @@ final readonly class DatabaseStore implements ClearFilter, ConditionalLifecycle,
         return $this->resolve($name, $options, false);
     }
 
-    private function resolve(FilterName $name, FilterOptions $options, bool $exclusive, ?ScalableLayout $layout = null): DatabaseFilter
+    private function handle(DatabaseManifest $head): DatabaseFilter
+    {
+        if ($head->dimensions instanceof CountingLayout) {
+            $head->dimensions->stats((new DatabasePages($this->tx, $head))->read([0])[0]);
+
+            return new CountingDatabaseFilter($this->tx, $head);
+        }
+
+        return new DatabaseFilter($this->tx, $head);
+    }
+
+    public function createCounting(FilterName $name, CountingFilterOptions $options = new CountingFilterOptions): CountingDatabaseFilter
+    {
+        $layout = new CountingLayout($options, $this->options->maxFilterBytes);
+        $handle = $this->resolve($name, $layout->options, true, $layout);
+        if (! $handle instanceof CountingDatabaseFilter) {
+            throw new \LogicException;
+        }
+
+        return $handle;
+    }
+
+    private function resolve(FilterName $name, FilterOptions $options, bool $exclusive, CountingLayout|ScalableLayout|null $layout = null): DatabaseFilter
     {
         return $this->tx->run(true, function () use ($name, $options, $exclusive, $layout) {
             try {
@@ -78,7 +103,7 @@ final readonly class DatabaseStore implements ClearFilter, ConditionalLifecycle,
                 if ($exclusive) {
                     throw new FilterAlreadyExists;
                 }
-                if ($head->dimensions instanceof ScalableLayout || $head->dimensions->options != $options) {
+                if (($head->dimensions instanceof ScalableLayout || $head->dimensions instanceof CountingLayout) || $head->dimensions->options != $options) {
                     throw new IncompatibleConfiguration;
                 }
             } catch (FilterNotFound) {
@@ -91,12 +116,13 @@ final readonly class DatabaseStore implements ClearFilter, ConditionalLifecycle,
                 if ($d->byteCount > $this->options->maxFilterBytes) {
                     throw new InvalidConfiguration('Database filter too large.');
                 }
-                $head = new DatabaseManifest($name, $d, DatabaseManifest::nonce(), DatabaseManifest::nonce());
+                $image = $layout?->image();
+                $head = new DatabaseManifest($name, $d, DatabaseManifest::nonce(), $d instanceof CountingLayout ? CountingLayout::revision($image ?? '') : DatabaseManifest::nonce());
                 $head->save($this->tx, true);
-                (new DatabasePages($this->tx, $head))->insert($layout?->image());
+                (new DatabasePages($this->tx, $head))->insert($image);
             }
 
-            return new DatabaseFilter($this->tx, $head);
+            return $this->handle($head);
         });
     }
 
@@ -136,7 +162,7 @@ final readonly class DatabaseStore implements ClearFilter, ConditionalLifecycle,
     public function rebuild(FilterName $name, iterable $values): void
     {
         $old = $this->tx->run(false, fn () => $this->tx->current($name));
-        if ($old->dimensions instanceof ScalableLayout) {
+        if (($old->dimensions instanceof ScalableLayout || $old->dimensions instanceof CountingLayout)) {
             $this->replace($name, $old, false, $old->dimensions->image($values));
 
             return;
@@ -171,14 +197,18 @@ final readonly class DatabaseStore implements ClearFilter, ConditionalLifecycle,
             $p = $this->tx->prefix;
             $args = [$this->options->key($name->value)];
             $this->tx->sql("DELETE FROM {$p}pages WHERE filter_id=?", $args);
+            if ($active->dimensions instanceof CountingLayout) {
+                $this->tx->countingWrite();
+            }
             if ($delete) {
                 $this->tx->sql("DELETE FROM {$p}filters WHERE filter_id=?", $args);
 
                 return;
             }
-            $head = new DatabaseManifest($name, $active->dimensions, DatabaseManifest::nonce(), DatabaseManifest::nonce());
+            $bytes ??= $active->dimensions instanceof CountingLayout ? $active->dimensions->image() : null;
+            $head = new DatabaseManifest($name, $active->dimensions, DatabaseManifest::nonce(), $active->dimensions instanceof CountingLayout ? CountingLayout::revision($bytes ?? '') : DatabaseManifest::nonce());
             $head->save($this->tx, false);
-            (new DatabasePages($this->tx, $head))->insert($bytes ?? ($active->dimensions instanceof ScalableLayout ? $active->dimensions->image() : null));
+            (new DatabasePages($this->tx, $head))->insert($bytes ?? (($active->dimensions instanceof ScalableLayout || $active->dimensions instanceof CountingLayout) ? $active->dimensions->image() : null));
         });
     }
 

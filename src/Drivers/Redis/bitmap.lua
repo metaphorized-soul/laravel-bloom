@@ -189,7 +189,7 @@ local function run()
     end
     if op=='readPages' or op=='writePages' then
         if revision~=h.rev then return {'conflict'} end
-        requireValid(#ARGV[5]<=2048 and h.body:match('^redis%-sbf%-v1:'))
+        requireValid(#ARGV[5]<=2048 and (h.body:match('^redis%-sbf%-v1:') or h.body:match('^redis%-cbf%-v1:')))
         local reply,args,seen,offset={'ok'},{},{},1
         for id in ARGV[5]:gmatch('%d+') do
             local i=tonumber(id)
@@ -207,6 +207,14 @@ local function run()
             end
         end
         if op=='writePages' then
+            if h.body:match('^redis%-cbf%-v1:') then
+                catalogue()
+                for i=0,h.count-1 do
+                    local id=pageId(i)
+                    requireValid(call('HSTRLEN',key,id)==40+math.min(pageSize,h.bytes-i*pageSize))
+                    persistent(id)
+                end
+            end
             requireValid(seen[0] and offset==#ARGV[7]+1)
             args[#args+1]='m:'..name
             args[#args+1]=metadata(h,ARGV[6],h.slot)
@@ -223,7 +231,10 @@ local function run()
         local data=page(h,i)
         if op=='stats' then parts[#parts+1]=data end
     end
-    if op=='stats' then return {'ok',table.concat(parts)} end
+    if op=='stats' then
+        if h.body:match('^redis%-cbf%-v1:') then return {'ok',table.concat(parts),h.rev} end
+        return {'ok',table.concat(parts)}
+    end
     if op=='verify' then return {'ok'} end
     if op=='delete' then
         local ids={'m:'..name,'s:'..h.slot}
@@ -232,7 +243,7 @@ local function run()
         return {'ok'}
     end
     -- Conditional clear consumes no previous bits. The body fence above binds its generation.
-    requireValid(op=='replace' or (op=='clear' and (ARGV[7]=='' or h.body:match('^redis%-sbf%-v1:'))))
+    requireValid(op=='replace' or (op=='clear' and (ARGV[7]=='' or (h.body:match('^redis%-sbf%-v1:') or h.body:match('^redis%-cbf%-v1:')))))
     local nextHead=shape(ARGV[5])
     requireValid(nextHead.bits==h.bits and nextHead.k==h.k)
     return publish(nextHead,h.slot)

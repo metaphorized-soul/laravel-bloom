@@ -46,6 +46,9 @@ case "$1" in
  df -T .
  php -d memory_limit=12M tests/Scalable/pageKeys.php
  python3 tests/Scalable/interrupt.py
+ php -d memory_limit=24M tests/Counting/integrity.php
+ python3 tests/Counting/races.py file
+ python3 tests/Counting/run.py file
  python3 tests/Scalable/run.py file
  python3 tests/reference_file.py
  python3 tests/reference_pages.py
@@ -62,6 +65,8 @@ case "$1" in
   if [[ $server == postgres ]]; then driver=pgsql; fi
   if [[ $server != sqlite ]]; then export BLOOM_TEST_DSN="$driver:host=$server;dbname=$BLOOM_TEST_USER"; fi
   echo "$server"
+  python3 tests/Counting/races.py "$server"
+  python3 tests/Counting/run.py "$server"
   python3 tests/Scalable/run.py "$server"
   php tests/Database/engine.php
   python3 -u tests/database_process.py
@@ -76,7 +81,7 @@ case "$1" in
  redis)
  php -r 'require "tests/Redis/bootstrap.php";$r=redisClient();echo $r->info("server")["Server"]["redis_version"].PHP_EOL;ensure($r->info("memory")["Memory"]["maxmemory_policy"]==="noeviction");'
  if [[ $2 == ordinary ]]; then php tests/RedisBloom/absence.php; else preflight; fi
- for client in predis phpredis; do BLOOM_REDIS_CLIENT=$client python3 tests/Scalable/run.py "$client"; BLOOM_REDIS_CLIENT=$client php vendor/bin/phpunit tests/Redis/RedisStoreContractTest.php; done
+ for client in predis phpredis; do BLOOM_REDIS_CLIENT=$client python3 tests/Counting/races.py "$client"; BLOOM_REDIS_CLIENT=$client python3 tests/Counting/run.py "$client"; BLOOM_REDIS_CLIENT=$client python3 tests/Scalable/run.py "$client"; BLOOM_REDIS_CLIENT=$client php vendor/bin/phpunit tests/Redis/RedisStoreContractTest.php; done
  for f in catalogue engine failures expiration accuracy; do php "tests/Redis/$f.php"; done
  php -d memory_limit=10M tests/Redis/limits.php
  python3 tests/Redis/reference.py

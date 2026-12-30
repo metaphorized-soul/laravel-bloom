@@ -8,6 +8,7 @@ use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
 use SunnyNath\Bloom\Core\Algorithms\PortableKernel;
 use SunnyNath\Bloom\Core\Contracts\ClearFilter;
 use SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle;
+use SunnyNath\Bloom\Core\Contracts\CountingCreation;
 use SunnyNath\Bloom\Core\Contracts\DeleteFilter;
 use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
@@ -22,12 +23,14 @@ use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
+use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
+use SunnyNath\Bloom\Core\ValueObjects\CountingFilterOptions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterOptions;
 
-final readonly class FileStore implements ClearFilter, ConditionalLifecycle, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter, ScalableCreation
+final readonly class FileStore implements ClearFilter, ConditionalLifecycle, CountingCreation, DeleteFilter, FilterDiscovery, FilterStore, RebuildFilter, ScalableCreation
 {
     public const FORMAT = 'file-v1';
 
@@ -61,10 +64,26 @@ final readonly class FileStore implements ClearFilter, ConditionalLifecycle, Del
 
     public function open(FilterName $name): FileFilter
     {
-        return $this->disk->locked(false, fn () => new FileFilter($this->disk, $name, $this->current($name)->generation));
+        return $this->disk->locked(false, fn () => $this->handle($this->current($name)));
     }
 
-    private function resolve(FilterName $name, FilterOptions $options, bool $exclusive, ?ScalableLayout $layout = null): FileFilter
+    private function handle(Manifest $head): FileFilter
+    {
+        return $head->dimensions instanceof CountingLayout ? new CountingFileFilter($this->disk, $head->name, $head->generation) : new FileFilter($this->disk, $head->name, $head->generation);
+    }
+
+    public function createCounting(FilterName $name, CountingFilterOptions $options = new CountingFilterOptions): CountingFileFilter
+    {
+        $layout = new CountingLayout($options, $this->options->maxFilterBytes);
+        $handle = $this->resolve($name, $layout->options, true, $layout);
+        if (! $handle instanceof CountingFileFilter) {
+            throw new \LogicException;
+        }
+
+        return $handle;
+    }
+
+    private function resolve(FilterName $name, FilterOptions $options, bool $exclusive, CountingLayout|ScalableLayout|null $layout = null): FileFilter
     {
         return $this->disk->locked(true, function () use ($name, $options, $exclusive, $layout) {
             $folder = $this->disk->folder($name);
@@ -73,7 +92,7 @@ final readonly class FileStore implements ClearFilter, ConditionalLifecycle, Del
                 if ($exclusive) {
                     throw new FilterAlreadyExists;
                 }
-                if ($head->dimensions instanceof ScalableLayout || $head->dimensions->options != $options) {
+                if (($head->dimensions instanceof ScalableLayout || $head->dimensions instanceof CountingLayout) || $head->dimensions->options != $options) {
                     throw new IncompatibleConfiguration;
                 }
             } else {
@@ -91,7 +110,7 @@ final readonly class FileStore implements ClearFilter, ConditionalLifecycle, Del
                 Disk::ok(rename($stage, $folder));
             }
 
-            return new FileFilter($this->disk, $name, $head->generation);
+            return $this->handle($head);
         });
     }
 
@@ -239,7 +258,7 @@ final readonly class FileStore implements ClearFilter, ConditionalLifecycle, Del
     {
         $old = $this->disk->locked(false, fn () => $this->expected($name, $generation));
         $d = $old->dimensions;
-        if ($d instanceof ScalableLayout) {
+        if (($d instanceof ScalableLayout || $d instanceof CountingLayout)) {
             $image = $d->image($values);
         } else {
             $bits = BinaryBitSet::create($d->bitCount, $this->options->maxFilterBytes);

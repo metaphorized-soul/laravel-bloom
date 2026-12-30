@@ -53,27 +53,37 @@ final class PackedCounterArray
             throw new InvalidConfiguration('Counter position out of range.');
         }
 
-        return match ($this->options->counterBits) {
-            4 => (ord($this->bytes[$position >> 1]) >> ($position % 2 === 0 ? 4 : 0)) & 15,
-            8 => ord($this->bytes[$position]),
-            default => (ord($this->bytes[2 * $position]) << 8) | ord($this->bytes[2 * $position + 1]),
+        return self::decode($this->bytes, $position, $this->options->counterBits);
+    }
+
+    public function packed(): string
+    {
+        return $this->bytes;
+    }
+
+    public static function decode(string $bytes, int $position, int $width): int
+    {
+        return match ($width) {
+            4 => (ord($bytes[$position >> 1]) >> ($position % 2 === 0 ? 4 : 0)) & 15,
+            8 => ord($bytes[$position]),
+            default => (ord($bytes[2 * $position]) << 8) | ord($bytes[2 * $position + 1]),
         };
     }
 
-    private function write(int $p, int $value): void
+    public static function encode(string &$bytes, int $p, int $width, int $value): void
     {
-        switch ($this->options->counterBits) {
+        switch ($width) {
             case 4:
                 $i = $p >> 1;
-                $byte = ord($this->bytes[$i]);
-                $this->bytes[$i] = chr($p % 2 === 0 ? ($byte & 15) | ($value << 4) : ($byte & 240) | $value);
+                $byte = ord($bytes[$i]);
+                $bytes[$i] = chr($p % 2 === 0 ? ($byte & 15) | ($value << 4) : ($byte & 240) | $value);
                 break;
             case 8:
-                $this->bytes[$p] = chr($value);
+                $bytes[$p] = chr($value);
                 break;
             default:
-                $this->bytes[2 * $p] = chr($value >> 8);
-                $this->bytes[2 * $p + 1] = chr($value & 255);
+                $bytes[2 * $p] = chr($value >> 8);
+                $bytes[2 * $p + 1] = chr($value & 255);
         }
     }
 
@@ -100,7 +110,7 @@ final class PackedCounterArray
         }
         // Each distinct position contributes exactly one unit. Aggregates are bounded by m * maximum.
         foreach ($next as $p => $value) {
-            $this->write($p, $value);
+            self::encode($this->bytes, $p, $this->options->counterBits, $value);
             $this->nonzero += (int) ($increment && $value === 1) - (int) ($value === 0);
             $this->saturated += (int) ($value === $max) - (int) (! $increment && $value === $max - 1);
             if ($this->peak !== null) {

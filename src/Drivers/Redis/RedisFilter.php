@@ -15,22 +15,23 @@ use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
 use SunnyNath\Bloom\Core\Hashing\IndexedHashGenerator;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
+use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
 use SunnyNath\Bloom\Core\ValueObjects\FilterStatistics;
 use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterStatistics;
 
-final readonly class RedisFilter implements Filter
+readonly class RedisFilter implements Filter
 {
     /** @internal */
-    public function __construct(private RedisConnection $connection, private RedisStoreOptions $options, private RedisManifest $original) {}
+    final public function __construct(protected RedisConnection $connection, protected RedisStoreOptions $options, protected RedisManifest $original) {}
 
     public function info(): FilterInfo
     {
         $h = $this->original;
         $this->connection->run($this->options, 'info', $h->name->value, $h->body);
 
-        return new FilterInfo($h->name, $h->dimensions->options, Capability::Clear, Capability::Delete, Capability::Rebuild);
+        return new FilterInfo($h->name, $h->dimensions->options, Capability::Clear, Capability::Delete, Capability::Rebuild, ...($this instanceof CountingRedisFilter ? [Capability::Remove] : []));
     }
 
     public function scalableStatistics(): ?ScalableFilterStatistics
@@ -73,7 +74,7 @@ final readonly class RedisFilter implements Filter
     public function statistics(): FilterStatistics
     {
         $h = $this->original;
-        if ($h->dimensions instanceof ScalableLayout) {
+        if (($h->dimensions instanceof ScalableLayout || $h->dimensions instanceof CountingLayout)) {
             throw new UnsupportedCapability;
         }
         $reply = $this->connection->run($this->options, 'stats', $h->name->value, $h->body);
@@ -88,7 +89,9 @@ final readonly class RedisFilter implements Filter
     private function block(array $values, bool $write): array
     {
         $h = $this->original;
-        if ($h->dimensions instanceof ScalableLayout) {
+        if ($h->dimensions instanceof CountingLayout) {
+            throw new UnsupportedCapability;
+        }if ($h->dimensions instanceof ScalableLayout) {
             return [$this->scaled($h->dimensions, $values[0], $write)];
         }
         $encoder = new TypedValueEncoder;
@@ -131,7 +134,7 @@ final readonly class RedisFilter implements Filter
     private function batch(iterable $values, bool $write): array
     {
         $this->info();
-        $size = $this->original->dimensions instanceof ScalableLayout ? 1 : min($this->options->batchSize, intdiv(2048, $this->original->dimensions->hashCount));
+        $size = ($this->original->dimensions instanceof ScalableLayout || $this->original->dimensions instanceof CountingLayout) ? 1 : min($this->options->batchSize, intdiv(2048, $this->original->dimensions->hashCount));
         $buffer = $results = [];
         foreach ($values as $value) {
             if (! is_int($value) && ! is_string($value)) {
@@ -171,7 +174,7 @@ final readonly class RedisFilter implements Filter
     }
 
     /** @internal */
-    public function originalFor(RedisConnection $owner): RedisManifest
+    final public function originalFor(RedisConnection $owner): RedisManifest
     {
         if ($this->connection !== $owner) {
             throw new StaleFilterHandle;

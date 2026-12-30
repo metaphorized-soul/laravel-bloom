@@ -15,6 +15,8 @@ use SunnyNath\Bloom\Core\Exceptions\FilterAlreadyExists;
 use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
 use SunnyNath\Bloom\Core\Exceptions\IncompatibleConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
+use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
+use SunnyNath\Bloom\Core\ValueObjects\CountingFilterOptions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 
@@ -56,6 +58,11 @@ final readonly class RedisBloomStore implements ClearFilter, ConditionalLifecycl
         sort($names, SORT_STRING);
 
         return array_map(static fn (string $n) => new FilterName($n), $names);
+    }
+
+    public function createCounting(FilterName $name, CountingFilterOptions $options = new CountingFilterOptions): never
+    {
+        throw new UnsupportedCapability('Native RedisBloom does not support portable counting.');
     }
 
     public function create(FilterName $name, FilterOptions $options = new FilterOptions): RedisBloomFilter

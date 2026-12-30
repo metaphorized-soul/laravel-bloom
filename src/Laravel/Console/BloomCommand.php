@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use SunnyNath\Bloom\Core\Contracts\ConditionalLifecycle;
 use SunnyNath\Bloom\Core\Contracts\CountingFilter;
 use SunnyNath\Bloom\Core\Contracts\Filter;
+use SunnyNath\Bloom\Core\Contracts\PersistentCountingFilter;
 use SunnyNath\Bloom\Core\Enums\Insertion;
 use SunnyNath\Bloom\Core\Enums\Membership;
 use SunnyNath\Bloom\Core\Exceptions as Errors;
@@ -46,7 +47,7 @@ final class BloomCommand extends Command
         $this->signature = 'bloom:'.$action.($named ? ' {name? : Required filter name}' : '').
             ' {--driver= : Configured store name} {--json : Emit JSON without prompting}'.match ($action) {
                 'add','check' => ' {value? : Literal value} {--type= : string (default) or int} {--stdin : Read up to 1 MiB verbatim instead of value}',
-                'create' => ' {--capacity= : Positive integer} {--error-rate= : Probability between zero and one} {--scalable} {--growth-factor=} {--tightening-ratio=} {--max-layers=} {--max-bytes=} {--max-layer-bytes=}',
+                'create' => ' {--capacity= : Positive integer} {--error-rate= : Probability between zero and one} {--counter-bits= : Create counting with 4, 8 or 16 bits} {--scalable} {--growth-factor=} {--tightening-ratio=} {--max-layers=} {--max-bytes=} {--max-layer-bytes=}',
                 'info' => ' {--layers}',
                 'clear','delete' => ' {--force : Skip confirmation}',
                 default => '',
@@ -93,13 +94,18 @@ final class BloomCommand extends Command
             } else {
                 $value = in_array($this->action, ['add', 'check'], true) ? $this->value() : null;
                 $options = $this->action === 'create' ? $this->sizing() : [];
+                if (isset($options['counter_bits']) && $implementation === 'redisbloom') {
+                    throw new Errors\UnsupportedCapability;
+                }
                 $store = $manager->driver($driver);
                 if ($this->action === 'list') {
                     $names = $store->names();
                     sort($names, SORT_STRING);
                     $data = ['names' => $names];
                 } elseif ($this->action === 'create') {
-                    if ($this->option('scalable')) {
+                    if (isset($options['counter_bits'])) {
+                        $store->createCounting($name, $options);
+                    } elseif ($this->option('scalable')) {
                         $created = $store->createScalable($name, $options);
                         if (($created instanceof FileFilter || $created instanceof DatabaseFilter || $created instanceof RedisFilter) && $created->scalableStatistics()?->canExpand === false) {
                             $warnings[] = 'Only one layer fits. The active layer can still accept additions.';
@@ -196,12 +202,18 @@ final class BloomCommand extends Command
             $options['error_rate'] = (float) $rate;
         }
 
+        if (($width = $this->parameter('counter-bits')) !== null) {
+            if ($this->option('scalable') || ! in_array($width, ['4', '8', '16'], true)) {
+                throw new Errors\InvalidConfiguration;
+            }
+            $options['counter_bits'] = self::integer($width);
+        }
         foreach (['growth-factor', 'tightening-ratio', 'max-layers', 'max-bytes', 'max-layer-bytes'] as $key) {
             $input = $this->parameter($key);
             if ($input === null) {
                 continue;
             }
-            if (! $this->option('scalable')) {
+            if (! $this->option('scalable') && ! ($key === 'max-bytes' && isset($options['counter_bits']))) {
                 throw new Errors\InvalidConfiguration;
             }
             if ($key === 'tightening-ratio') {
@@ -256,6 +268,9 @@ final class BloomCommand extends Command
             return $data + ['type' => 'scalable', 'capacity' => $stats->capacity, 'growth_factor' => $o->growthFactor, 'tightening_ratio' => $o->tighteningRatio, 'active_layer' => $stats->activeLayer, 'max_layers' => $o->maxLayers, 'max_bytes' => $o->maxBytes, 'max_layer_bytes' => $o->maxLayerBytes, 'remaining_bytes' => $stats->remainingBytes, 'saturated' => $stats->saturated, 'estimated_at_capacity' => $stats->estimatedAtCapacity, 'profile' => 'sbf-layer-v1', 'layer_count' => count($stats->layers), 'bitmap_bytes' => $stats->bytes, 'fill_ratio' => $stats->occupancy, 'estimated_current' => $stats->estimatedRate, 'allocated_rate' => $stats->allocatedRate, 'changes' => $stats->changes];
         }
         if ($filter instanceof CountingFilter) {
+            if ($filter instanceof PersistentCountingFilter) {
+                $data += $filter->persistence();
+            }
             $stats = $filter->countingStatistics();
             $o = $stats->options;
             $data += ['type' => 'counting', 'counter_bits' => $o->counterBits, 'counter_bytes' => $o->byteCount, 'positions' => $o->dimensions->bitCount, 'hashes' => $o->dimensions->hashCount, 'max_bytes' => $o->maxBytes, 'maximum_counter' => $o->maximum, 'nonzero' => $stats->nonzero, 'zero' => $stats->zero, 'saturated_counters' => $stats->saturated, 'maximum_observed' => $stats->maximumObserved, 'occurrences' => $stats->occurrences, 'counter_sum' => $stats->sum, 'occupancy' => $stats->occupancy, 'conditional_error_rate' => $stats->conditionalErrorRate, 'design_error_rate' => $o->dimensions->estimatedErrorRate];

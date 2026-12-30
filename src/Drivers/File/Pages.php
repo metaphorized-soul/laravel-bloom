@@ -7,6 +7,7 @@ namespace SunnyNath\Bloom\Drivers\File;
 use SunnyNath\Bloom\Core\Contracts\BitStorage;
 use SunnyNath\Bloom\Core\Exceptions\CorruptFilter;
 use SunnyNath\Bloom\Core\Storage\BinaryBitSet;
+use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 
 /** @internal One locked transaction. */
@@ -34,7 +35,7 @@ final class Pages implements BitStorage
                 throw new CorruptFilter('Mismatched data generation.');
             }
             $pages = new self($head, $h);
-            if ($head->dimensions instanceof ScalableLayout) {
+            if (($head->dimensions instanceof ScalableLayout || $head->dimensions instanceof CountingLayout)) {
                 $head->dimensions->stats($pages->read([0])[0]);
             }
             $result = $action($pages);
@@ -44,7 +45,7 @@ final class Pages implements BitStorage
         } finally {
             Disk::ok(fclose($h));
         }
-        if ($write) {
+        if ($write && ($pages->dirty || ! $head->dimensions instanceof CountingLayout)) {
             $head->publish($disk, $folder);
         }
 
@@ -139,7 +140,7 @@ final class Pages implements BitStorage
 
     public function verify(): void
     {
-        if ($this->head->dimensions instanceof ScalableLayout) {
+        if (($this->head->dimensions instanceof ScalableLayout || $this->head->dimensions instanceof CountingLayout)) {
             $this->head->dimensions->verify(function (int $i) {
                 $this->load($i);
                 $bytes = $this->cache[$i];

@@ -8,6 +8,7 @@ use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
 use SunnyNath\Bloom\Core\Exceptions\CorruptFilter;
 use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedStorageFormat;
+use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterDimensions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
@@ -20,13 +21,13 @@ final readonly class RedisManifest
 
     public string $body;
 
-    public function __construct(RedisStoreOptions $options, public FilterName $name, public FilterDimensions|ScalableLayout $dimensions, string $generation, public string $revision)
+    public function __construct(RedisStoreOptions $options, public FilterName $name, public FilterDimensions|ScalableLayout|CountingLayout $dimensions, public string $generation, public string $revision)
     {
         if ($dimensions->byteCount > $options->maxFilterBytes) {
             throw new InvalidConfiguration('Redis payload exceeds configured limit.');
         }
-        if ($dimensions instanceof ScalableLayout) {
-            $this->body = implode('|', ['redis-sbf-v1:'.ScalableLayout::PROFILE, $options->namespace, $name->value, $generation, $dimensions->code(), $dimensions->bitCount, 1, $dimensions->byteCount]);
+        if ($dimensions instanceof ScalableLayout || $dimensions instanceof CountingLayout) {
+            $this->body = implode('|', [($dimensions instanceof CountingLayout ? 'redis-cbf-v1:'.CountingLayout::PROFILE : 'redis-sbf-v1:'.ScalableLayout::PROFILE), $options->namespace, $name->value, $generation, $dimensions->code(), $dimensions->bitCount, 1, $dimensions->byteCount]);
 
             return;
         }
@@ -41,7 +42,8 @@ final readonly class RedisManifest
     public static function parse(RedisStoreOptions $options, string $body, string $revision, ?FilterName $expected = null): self
     {
         $p = explode('|', $body);
-        $scaled = $p[0] === 'redis-sbf-v1:'.ScalableLayout::PROFILE;
+        $counting = $p[0] === 'redis-cbf-v1:'.CountingLayout::PROFILE;
+        $scaled = $counting || $p[0] === 'redis-sbf-v1:'.ScalableLayout::PROFILE;
         if (! $scaled && $p[0] !== self::PROFILE) {
             throw new UnsupportedStorageFormat('Unsupported Redis profile.');
         }
@@ -51,7 +53,7 @@ final readonly class RedisManifest
         try {
             $name = new FilterName($p[2]);
             if ($scaled) {
-                $dimensions = ScalableLayout::parse($p[4], (int) $p[7], $options->maxFilterBytes);
+                $dimensions = ($counting ? CountingLayout::class : ScalableLayout::class)::parse($p[4], (int) $p[7], $options->maxFilterBytes);
             } else {
                 if (count($p) !== 9) {
                     throw new CorruptFilter;

@@ -7,6 +7,7 @@ namespace SunnyNath\Bloom\Drivers\Database;
 use SunnyNath\Bloom\Core\Exceptions\CorruptFilter;
 use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedStorageFormat;
+use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterDimensions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
@@ -21,7 +22,7 @@ final readonly class DatabaseManifest
 
     public int $count;
 
-    public function __construct(public FilterName $name, public FilterDimensions|ScalableLayout $dimensions, public string $generation, public string $revision)
+    public function __construct(public FilterName $name, public FilterDimensions|ScalableLayout|CountingLayout $dimensions, public string $generation, public string $revision)
     {
         $this->count = intdiv($dimensions->byteCount - 1, self::PAGE) + 1;
     }
@@ -40,8 +41,8 @@ final readonly class DatabaseManifest
     {
         $d = $this->dimensions;
 
-        if ($d instanceof ScalableLayout) {
-            return implode('|', ['database-sbf-v1:'.ScalableLayout::PROFILE, $options->namespace, $this->name->value, $this->generation, $this->revision, $d->code(), $d->byteCount]);
+        if ($d instanceof ScalableLayout || $d instanceof CountingLayout) {
+            return implode('|', [($d instanceof CountingLayout ? 'database-cbf-v1:'.CountingLayout::PROFILE : 'database-sbf-v1:'.ScalableLayout::PROFILE), $options->namespace, $this->name->value, $this->generation, $this->revision, $d->code(), $d->byteCount]);
         }
 
         return implode('|', [self::PROFILE, $options->namespace, $this->name->value, $this->generation, $this->revision, $d->options->capacity, bin2hex(pack('E', $d->options->errorRate)), $d->bitCount, $d->hashCount, $d->byteCount]);
@@ -55,7 +56,8 @@ final readonly class DatabaseManifest
             throw new CorruptFilter('Invalid database descriptor checksum.');
         }
         $parts = explode('|', $body);
-        $scaled = $parts[0] === 'database-sbf-v1:'.ScalableLayout::PROFILE;
+        $counting = $parts[0] === 'database-cbf-v1:'.CountingLayout::PROFILE;
+        $scaled = $counting || $parts[0] === 'database-sbf-v1:'.ScalableLayout::PROFILE;
         if (! $scaled && $parts[0] !== self::PROFILE) {
             throw new UnsupportedStorageFormat('Unsupported database profile.');
         }
@@ -65,7 +67,7 @@ final readonly class DatabaseManifest
         try {
             $name = new FilterName($parts[2]);
             if ($scaled) {
-                $d = ScalableLayout::parse($parts[5], (int) $parts[6], $options->maxFilterBytes);
+                $d = ($counting ? CountingLayout::class : ScalableLayout::class)::parse($parts[5], (int) $parts[6], $options->maxFilterBytes);
             } else {
                 if (count($parts) !== 10) {
                     throw new CorruptFilter;
@@ -89,6 +91,9 @@ final readonly class DatabaseManifest
 
     public function save(DatabaseTransaction $tx, bool $new): void
     {
+        if ($this->dimensions instanceof CountingLayout) {
+            $tx->countingWrite();
+        }
         $table = $tx->prefix.'filters';
         $body = $this->descriptor($tx->options);
         $args = [$tx->options->scope(), $body, hash('sha256', $body), $tx->options->key($this->name->value)];

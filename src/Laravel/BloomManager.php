@@ -70,8 +70,8 @@ final class BloomManager
     public function createCounting(mixed $name, array $options = []): CountingFilter
     {
         $key = $this->config->route(new FilterName($name));
-        if (in_array($this->config->driver($key)['driver'], ['redisbloom', 'redis', 'database', 'file'], true)) {
-            throw new UnsupportedCapability('Counting creation is unavailable on persistent stores.');
+        if ($this->config->driver($key)['driver'] === 'redisbloom') {
+            throw new UnsupportedCapability('Counting is unavailable on native RedisBloom.');
         }
 
         return $this->driver($key)->createCounting($name, $options);

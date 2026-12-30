@@ -9,10 +9,14 @@ use SunnyNath\Bloom\Drivers\Memory\MemoryStore;
 require __DIR__.'/checks.php';
 
 $extended = in_array('--extended', $argv, true);
+$focused = in_array('--focused', $argv, true);
 $name = new FilterName('study');
 echo "seed,width,capacity,target,phase,distinct,multiplicity,positions,hashes,nonzero,maximum,saturated,sum,probes,hits,fn,estimate,low,high,overflow,underflow,status,peak_bytes,seconds,power,observed\n";
-foreach ($extended ? [71, 503] : [13, 37] as $seed) {
+foreach ($focused ? [714, 915] : ($extended ? [71, 503] : [13, 37]) as $seed) {
     foreach ([[4, 100, .01], [8, 500, .001], [16, 1000, .0001]] as [$width,$n,$target]) {
+        if ($focused && $target !== .0001) {
+            continue;
+        }
         $o = new CountingFilterOptions(['capacity' => $n, 'counter_bits' => $width, 'error_rate' => $target]);
         $store = new MemoryStore;
         $f = $store->createCounting($name, $o);
@@ -75,7 +79,7 @@ foreach ($extended ? [71, 503] : [13, 37] as $seed) {
             }
             $s = $f->countingStatistics();
             expectCount($s->nonzero === $standard->statistics()->occupiedBitCount && $s->occurrences === array_sum($bag));
-            $probes = $extended ? 100000 : 5000;
+            $probes = $focused && $phase === 'full' ? 1000000 : ($extended ? 100000 : 5000);
             $hits = 0;
             for ($j = 0; $j < $probes; $j++) {
                 $query = "probe/$seed/$n/$phase/$j";

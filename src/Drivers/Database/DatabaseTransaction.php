@@ -13,6 +13,7 @@ use SunnyNath\Bloom\Core\Exceptions\FilterNotFound;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\StorageFailure;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedStorageFormat;
+use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use Throwable;
@@ -25,6 +26,13 @@ final class DatabaseTransaction
     public readonly string $engine;
 
     private bool $broken = false;
+
+    private bool $counting = false;
+
+    public function countingWrite(): void
+    {
+        $this->counting = true;
+    }
 
     public function __construct(private readonly PDO $pdo, public readonly DatabaseStoreOptions $options)
     {
@@ -70,7 +78,7 @@ final class DatabaseTransaction
             throw new StaleFilterHandle;
         }
 
-        if ($head->dimensions instanceof ScalableLayout) {
+        if (($head->dimensions instanceof ScalableLayout || $head->dimensions instanceof CountingLayout)) {
             // Composite primary key uniqueness proves completeness only for integer keys.
             $integer = $this->engine === 'sqlite' ? "typeof(page_no)='integer' AND " : '';
             $limit = $head->count + 1;
@@ -163,6 +171,7 @@ final class DatabaseTransaction
                 $this->broken = true;
                 throw new StorageFailure('Cannot establish connection state.', 0, $e);
             }
+            $this->counting = false;
             $begun = $beginAttempted = $committing = false;
             try {
                 $this->checkTables();
@@ -190,6 +199,7 @@ final class DatabaseTransaction
                     throw new StorageFailure('Transaction state unknown. Discard connection and reconcile.', 0, $e);
                 }
                 if ($committing) {
+                    $this->broken = $this->counting;
                     throw new StorageFailure('Commit outcome unknown. Reconcile before retrying.', 0, $e);
                 }
                 if ($beginAttempted && ! $begun && ! $e instanceof PDOException && ! $e instanceof StorageFailure) {

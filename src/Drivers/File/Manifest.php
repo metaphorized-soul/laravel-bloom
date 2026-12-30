@@ -7,6 +7,7 @@ namespace SunnyNath\Bloom\Drivers\File;
 use SunnyNath\Bloom\Core\Exceptions\CorruptFilter;
 use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedStorageFormat;
+use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterDimensions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
@@ -23,7 +24,7 @@ final class Manifest
 
     private const HEADER = 258;
 
-    public function __construct(public readonly FilterName $name, public readonly FilterDimensions|ScalableLayout $dimensions, public readonly string $generation, public readonly int $bank, public string $revision = '', public string $table = '') {}
+    public function __construct(public readonly FilterName $name, public readonly FilterDimensions|ScalableLayout|CountingLayout $dimensions, public readonly string $generation, public readonly int $bank, public string $revision = '', public string $table = '') {}
 
     public function count(): int
     {
@@ -40,7 +41,8 @@ final class Manifest
                 throw new CorruptFilter('Invalid manifest length.');
             }
             $body = Disk::read($h, $size - 32);
-            $scaled = substr($body, 0, 8) === 'BLMfile2';
+            $counting = substr($body, 0, 8) === 'BLMfile3';
+            $scaled = $counting || substr($body, 0, 8) === 'BLMfile2';
             if (! $scaled && (substr($body, 0, 8) !== self::MAGIC || substr($body, 8, 64) !== str_pad(self::PROFILE, 64, "\0"))) {
                 throw new UnsupportedStorageFormat('Unknown file format or computational profile.');
             }
@@ -55,11 +57,11 @@ final class Manifest
         try {
             $name = new FilterName(rtrim($fields['name'], "\0"));
             $options = new FilterOptions(['capacity' => $fields['capacity'], 'error_rate' => $fields['rate']]);
-            $d = $scaled ? ScalableLayout::parse(substr($body, self::HEADER, 98), $fields['length'], $disk->options->maxFilterBytes) : new FilterDimensions($options, $fields['bits'], $fields['k']);
+            $d = $counting ? CountingLayout::parse(substr($body, self::HEADER, 96), $fields['length'], $disk->options->maxFilterBytes) : ($scaled ? ScalableLayout::parse(substr($body, self::HEADER, 98), $fields['length'], $disk->options->maxFilterBytes) : new FilterDimensions($options, $fields['bits'], $fields['k']));
         } catch (\Throwable $e) {
             throw new CorruptFilter('Invalid file dimensions or identity.', 0, $e);
         }
-        $m = new self($name, $d, $fields['generation'], $fields['bank'], $fields['revision'], substr($body, self::HEADER + ($scaled ? 98 : 0)));
+        $m = new self($name, $d, $fields['generation'], $fields['bank'], $fields['revision'], substr($body, self::HEADER + ($counting ? 96 : ($scaled ? 98 : 0))));
         if (($folder !== $disk->dir.'/stage' && $disk->folder($name) !== $folder) || $m->bank > 1 || strlen($m->table) !== 33 * $m->count() || $body !== $m->body($disk)) {
             throw new CorruptFilter('Invalid file identity or layout.');
         }
@@ -82,6 +84,10 @@ final class Manifest
     private function body(Disk $disk): string
     {
         $d = $this->dimensions;
+
+        if ($d instanceof CountingLayout) {
+            return 'BLMfile3'.pack('a64a64a64a16a16CJENCN', hash('sha256', CountingLayout::PROFILE), $disk->options->scope, $this->name->value, $this->generation, $this->revision, $this->bank, $d->options->capacity, $d->options->errorRate, $d->bitCount, 1, $d->byteCount).$d->code().$this->table;
+        }
 
         if ($d instanceof ScalableLayout) {
             return 'BLMfile2'.pack('a64a64a64a16a16CJENCN', hash('sha256', ScalableLayout::PROFILE), $disk->options->scope, $this->name->value, $this->generation, $this->revision, $this->bank, $d->options->capacity, $d->options->errorRate, $d->bitCount, 1, $d->byteCount).$d->code().$this->table;

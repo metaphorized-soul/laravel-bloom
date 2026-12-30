@@ -12,20 +12,21 @@ use SunnyNath\Bloom\Core\Enums\Membership;
 use SunnyNath\Bloom\Core\Exceptions\MemoryLimitExceeded;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
+use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterStatistics;
 use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterStatistics;
 
-final readonly class FileFilter implements Filter
+readonly class FileFilter implements Filter
 {
     private const MAX_PAGES = 512;
 
     /** @internal */
-    public function __construct(private Disk $disk, private FilterName $name, private string $generation) {}
+    final public function __construct(protected Disk $disk, private FilterName $name, private string $generation) {}
 
-    private function head(): Manifest
+    final protected function head(): Manifest
     {
         $dir = $this->disk->folder($this->name);
         if (! file_exists($dir) && ! is_link($dir)) {
@@ -41,7 +42,7 @@ final readonly class FileFilter implements Filter
 
     public function info(): FilterInfo
     {
-        return $this->disk->locked(false, fn () => new FilterInfo($this->name, $this->head()->dimensions->options, Capability::Clear, Capability::Delete, Capability::Rebuild));
+        return $this->disk->locked(false, fn () => new FilterInfo($this->name, $this->head()->dimensions->options, Capability::Clear, Capability::Delete, Capability::Rebuild, ...($this instanceof CountingFileFilter ? [Capability::Remove] : [])));
     }
 
     public function scalableStatistics(): ?ScalableFilterStatistics
@@ -59,7 +60,7 @@ final readonly class FileFilter implements Filter
         return $this->disk->locked(false, function () {
             $head = $this->head();
 
-            if ($head->dimensions instanceof ScalableLayout) {
+            if (($head->dimensions instanceof ScalableLayout || $head->dimensions instanceof CountingLayout)) {
                 throw new UnsupportedCapability;
             }
 
@@ -76,7 +77,9 @@ final readonly class FileFilter implements Filter
             $head = $this->head();
 
             $layout = $head->dimensions;
-            if ($layout instanceof ScalableLayout) {
+            if ($layout instanceof CountingLayout) {
+                throw new UnsupportedCapability;
+            }if ($layout instanceof ScalableLayout) {
                 return Pages::run($this->disk, $head, $write, static fn (Pages $p) => [$layout->operate($p->read([0])[0], $values[0], $write, $p->read(...), $p->replace(...))]);
             }
             $pages = min($head->count(), count($values) * $layout->hashCount);
@@ -117,7 +120,7 @@ final readonly class FileFilter implements Filter
 
         $size = $this->disk->locked(false, function (): int {
             $head = $this->head();
-            if ($head->dimensions instanceof ScalableLayout) {
+            if (($head->dimensions instanceof ScalableLayout || $head->dimensions instanceof CountingLayout)) {
                 return 1;
             }
             $size = $this->disk->options->batchSize;
@@ -164,7 +167,7 @@ final readonly class FileFilter implements Filter
 
     /** @internal
      * @return array{FilterName,string} */
-    public function originalFor(Disk $owner): array
+    final public function originalFor(Disk $owner): array
     {
         if ($this->disk !== $owner) {
             throw new StaleFilterHandle;

@@ -36,7 +36,7 @@ $users->add('alice');
 $stats = $users->countingStatistics();
 ```
 
-Manager creation uses existing name routes and strict size defaults. CountingCreation is optional. Built-in file, SQL, Redis and RedisBloom stores cannot create counting filters. No fallback or new required configuration. Use bloom:info within the live application scope for schema 1 diagnostics. Independent Artisan invocations, processes, requests and worker scopes do not share these handles. No removal command is provided. Doctor stays read-only.
+Manager creation uses existing name routes and strict size defaults. CountingCreation is optional. File, SQL and ordinary Redis support counting. Native RedisBloom refuses it. No fallback or new required configuration. Use bloom:info within the live application scope for schema 1 diagnostics. Reopen persistent names in each invocation. Memory state is local to the store. No removal command is provided. Doctor stays read-only.
 
 ## Contract
 
@@ -60,4 +60,4 @@ countingStatistics returns an immutable snapshot. nonzero, zero, sum, saturated 
 
 The nonzero support of valid contributions equals the standard filter over the distinct outstanding set. For b nonzero positions the conditional probability under independent uniform masks is C(b,k)/C(m,k), computed by multiplying k bounded ratios. For b below k it is zero. Width affects storage and overflow risk only. conditionalErrorRate estimates current probability. options.dimensions.estimatedErrorRate gives the subset-bound-v1 design estimate for capacity. Compare empirical rates separately. No guarantee applies against chosen inputs.
 
-See [future persistence constraints](counting-persistence.md).
+See [persistent counting and receipt recovery](counting-persistence.md).

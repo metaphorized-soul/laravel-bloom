@@ -96,6 +96,17 @@ def lifecycle():
         assert checks['noeviction'] == 'PASS'
     if driver != 'redisbloom':
         assert checks['portable_scalable'] == 'PASS'
+        assert checks['portable_counting'] == 'PASS'
+        call('create','counted','--counter-bits=3',code=2)
+        call('create','counted','--counter-bits=4','--scalable',code=2)
+        call('create','counted','--counter-bits=4','--capacity=100')
+        for _ in range(2):
+            call('add','counted','alice')
+        info=call('info','counted')['data']
+        assert info['type']=='counting' and info['occurrences']==2 and info['revision']==2
+        call('clear','counted','--force')
+        assert call('info','counted')['data']['occurrences']==0
+        call('delete','counted','--force')
         call('create','scaled','--growth-factor=2',code=2)
         call('create','scaled','--scalable','--capacity=1','--growth-factor=2','--tightening-ratio=0.5','--max-layers=4')
         for v in ['a','b','c','d']:

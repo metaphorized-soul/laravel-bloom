@@ -110,7 +110,7 @@ try {
     }
     verify($app->make(FilterStore::class) === $manager->defaultStore()->store());
     verify($manager->driver('memory') === Bloom::driver('memory'));
-    foreach (['file', 'database', 'redis', 'redisbloom'] as $key) {
+    foreach (['redisbloom'] as $key) {
         if (! isset($config['drivers'][$key])) {
             continue;
         }

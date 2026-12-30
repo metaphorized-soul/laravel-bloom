@@ -12,26 +12,27 @@ use SunnyNath\Bloom\Core\Enums\Membership;
 use SunnyNath\Bloom\Core\Exceptions\MemoryLimitExceeded;
 use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
+use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
 use SunnyNath\Bloom\Core\ValueObjects\FilterStatistics;
 use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterStatistics;
 
-final readonly class DatabaseFilter implements Filter
+readonly class DatabaseFilter implements Filter
 {
     private const MAX_PAGES = 256;
 
     /** @internal */
-    public function __construct(private DatabaseTransaction $tx, private DatabaseManifest $original) {}
+    final public function __construct(protected DatabaseTransaction $tx, protected DatabaseManifest $original) {}
 
-    private function head(): DatabaseManifest
+    final protected function head(): DatabaseManifest
     {
         return $this->tx->current($this->original->name, $this->original->generation);
     }
 
     public function info(): FilterInfo
     {
-        return $this->tx->run(false, fn () => new FilterInfo($this->original->name, $this->head()->dimensions->options, Capability::Clear, Capability::Delete, Capability::Rebuild));
+        return $this->tx->run(false, fn () => new FilterInfo($this->original->name, $this->head()->dimensions->options, Capability::Clear, Capability::Delete, Capability::Rebuild, ...($this instanceof CountingDatabaseFilter ? [Capability::Remove] : [])));
     }
 
     public function scalableStatistics(): ?ScalableFilterStatistics
@@ -48,7 +49,7 @@ final readonly class DatabaseFilter implements Filter
         return $this->tx->run(false, function () {
             $head = $this->head();
 
-            if ($head->dimensions instanceof ScalableLayout) {
+            if (($head->dimensions instanceof ScalableLayout || $head->dimensions instanceof CountingLayout)) {
                 throw new UnsupportedCapability;
             }
 
@@ -61,14 +62,16 @@ final readonly class DatabaseFilter implements Filter
     private function block(array $values, bool $write): array
     {
         $limit = ini_parse_quantity((string) ini_get('memory_limit'));
-        if ($limit > 0 && $limit - memory_get_usage(true) < 4194304 + 16384 * min($this->original->count, count($values) * ($this->original->dimensions instanceof ScalableLayout ? 1 : $this->original->dimensions->hashCount))) {
+        if ($limit > 0 && $limit - memory_get_usage(true) < 4194304 + 16384 * min($this->original->count, count($values) * (($this->original->dimensions instanceof ScalableLayout || $this->original->dimensions instanceof CountingLayout) ? 1 : $this->original->dimensions->hashCount))) {
             throw new MemoryLimitExceeded('Insufficient database batch headroom.');
         }
 
         return $this->tx->run($write, function () use ($values, $write) {
             $head = $this->head();
             $pages = new DatabasePages($this->tx, $head);
-            if ($head->dimensions instanceof ScalableLayout) {
+            if ($head->dimensions instanceof CountingLayout) {
+                throw new UnsupportedCapability;
+            }if ($head->dimensions instanceof ScalableLayout) {
                 $result = $head->dimensions->operate($pages->read([0])[0], $values[0], $write, $pages->read(...), $pages->replace(...));
                 if ($write) {
                     (new DatabaseManifest($head->name, $head->dimensions, $head->generation, DatabaseManifest::nonce()))->save($this->tx, false);
@@ -118,7 +121,7 @@ final readonly class DatabaseFilter implements Filter
     private function batch(iterable $values, bool $write): array
     {
         $this->info();
-        if ($this->original->dimensions instanceof ScalableLayout) {
+        if (($this->original->dimensions instanceof ScalableLayout || $this->original->dimensions instanceof CountingLayout)) {
             $size = 1;
         } else {
             $size = min($this->tx->options->batchSize, intdiv(4096, $this->original->dimensions->hashCount));
@@ -165,7 +168,7 @@ final readonly class DatabaseFilter implements Filter
     }
 
     /** @internal */
-    public function originalFor(DatabaseTransaction $owner): DatabaseManifest
+    final public function originalFor(DatabaseTransaction $owner): DatabaseManifest
     {
         if ($this->tx !== $owner) {
             throw new StaleFilterHandle;
