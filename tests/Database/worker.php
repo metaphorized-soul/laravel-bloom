@@ -120,6 +120,12 @@ $cfg = new FilterOptions(['capacity' => 30000 + ($job === 'mixed' ? $id % 2 : 0)
 $seed = range(2000, 2049);
 $new = range(3000, 3049);
 $more = range(4000, 4009);
+$started = hrtime(true);
+$diagnose = static function (BloomException $e) use ($job, $id, $db, $started, $sqlite): void {
+    $previous = $e->getPrevious();
+    $detail = $previous instanceof PDOException ? $previous->errorInfo : null;
+    fwrite(STDERR, json_encode(['worker' => (int) $id, 'operation' => $job, 'exception' => $e::class, 'previous' => $previous ? $previous::class : null, 'state' => $detail[0] ?? null, 'driver_code' => $detail[1] ?? null, 'elapsed_ms' => (hrtime(true) - $started) / 1e6, 'starts' => $db->starts, 'transaction' => $db->inTransaction(), 'busy_ms' => $sqlite ? ($job === 'timeout' ? 5 : 3000) : null], JSON_THROW_ON_ERROR).PHP_EOL);
+};
 try {
     gate('ready');
     if ($job === 'install') {
@@ -186,6 +192,12 @@ try {
             $handle->add($id * 50 + $i);
         }
         file_put_contents("$root/ms$id", (string) ((hrtime(true) - $start) / 1e6));
+    } elseif ($job === 'verifyDifferent') {
+        for ($i = 0; $i < 4; $i++) {
+            $target = new FilterName('users'.$i);
+            $s->verify($target);
+            ensure(! in_array(false, $s->open($target)->mightContainMany(range($i * 50, $i * 50 + 49)), true));
+        }
     } elseif ($job === 'prepareBench') {
         $s->create($n, $cfg);
         for ($i = 0; $i < 4; $i++) {
@@ -203,7 +215,8 @@ try {
         try {
             $s->create(new FilterName('other'), $cfg);
             ensure(false);
-        } catch (StorageFailure) {
+        } catch (StorageFailure $error) {
+            $diagnose($error);
             ensure(! $db->inTransaction() && $db->starts === 3);
             gate('retry');
             $s->open($n)->add(2000);
@@ -249,5 +262,8 @@ try {
     }
     echo 'ok';
 } catch (BloomException $e) {
+    if (str_starts_with($job, 'bench')) {
+        $diagnose($e);
+    }
     echo (new ReflectionClass($e))->getShortName();
 }

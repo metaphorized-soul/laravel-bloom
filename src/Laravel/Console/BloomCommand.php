@@ -209,6 +209,9 @@ final class BloomCommand extends Command
     {
         $info = $filter->info();
         $data = ['requested_capacity' => $info->options->capacity, 'requested_error_rate' => $info->options->errorRate, 'capabilities' => array_map(static fn ($c) => $c->name, $info->capabilities)];
+        if ($filter instanceof MemoryFilter && ($stats = $filter->scalableStatistics()) !== null) {
+            return $data + ['profile' => 'sbf-layer-v1', 'layer_count' => count($stats->layers), 'bitmap_bytes' => $stats->bytes, 'fill_ratio' => $stats->occupancy, 'estimated_current' => $stats->estimatedRate, 'allocated_rate' => $stats->allocatedRate, 'changes' => $stats->changes];
+        }
         if ($filter instanceof RedisBloomFilter) {
             $native = $filter->nativeInfo();
             $data += ['native_capacity' => $native->capacity, 'native_bytes' => $native->bytes, 'native_items' => $native->items, 'subfilters' => $native->subfilters, 'expansion' => $native->expansion];

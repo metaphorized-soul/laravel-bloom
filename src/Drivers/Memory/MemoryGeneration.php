@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SunnyNath\Bloom\Drivers\Memory;
 
+use SunnyNath\Bloom\Core\Algorithms\ScalableBloomFilter;
 use SunnyNath\Bloom\Core\Algorithms\StandardBloomFilter;
 use SunnyNath\Bloom\Core\Enums\Capability;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
@@ -15,9 +16,9 @@ final class MemoryGeneration
 
     public readonly FilterInfo $info;
 
-    public ?StandardBloomFilter $engine;
+    public StandardBloomFilter|ScalableBloomFilter|null $engine;
 
-    public function __construct(StandardBloomFilter $engine, public readonly int $bytes)
+    public function __construct(StandardBloomFilter|ScalableBloomFilter $engine, public int $bytes)
     {
         $this->engine = $engine;
         $source = $engine->info();

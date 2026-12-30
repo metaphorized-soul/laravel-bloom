@@ -40,6 +40,9 @@ def finish(procs, expected=None):
     for child in procs:
         out, err = child.communicate(timeout=30)
         assert child.returncode == 0, (out, err)
+        for line in err.splitlines():
+            if line.startswith('{"worker":'):
+                print(line, flush=True)
         results.append(out.strip())
     assert sorted(results) == sorted(expected or ["ok"] * len(procs)), results
     return results
@@ -101,7 +104,12 @@ def suite():
         finish(blocked)
         print("SQLite busy exhausted 3 starts, 2 retries, same connection recovered")
     print("rebuild reads, conflicts and stale writer OK")
-    for mode in ['benchSame','benchDifferent','benchSeparate']:
+    contention(3 if not os.getenv('BLOOM_TEST_DSN') else 1)
+    faults()
+
+
+def contention(rounds):
+    for mode in ['benchSame'] + ['benchDifferent'] * rounds + ['benchSeparate']:
         setup()
         run("prepareBench")
         for marker in root.glob("*timed*"):
@@ -111,7 +119,12 @@ def suite():
             wait(f"timed{i}")
         (root / "gotimed").touch()
         finish(group)
+        if mode == 'benchDifferent':
+            run('verifyDifferent')
         print(mode, "4x50 inserts ms", [round(float((root / f"ms{i}").read_text()),2) for i in range(4)])
+
+
+def faults():
     for op, committed in [("create", "empty"), ("add", "both"), ("clear", "empty"),
                           ("rebuild", "new"), ("delete", "absent")]:
         for event in ["before", "after", "throw"] + (["page", "abortPage", "abortMeta", "abortSelect", "abort", "start", "startThrow", "startFalse", "guard"] if op == "add" else []):
@@ -134,7 +147,11 @@ Path(".build").mkdir(exist_ok=True)
 with TemporaryDirectory(dir=".build") as tmp:
     root = Path(tmp).resolve()
     try:
-        suite()
+        if '--contention' in sys.argv:
+            assert not os.getenv('BLOOM_TEST_DSN')
+            contention(5)
+        else:
+            suite()
     finally:
         for p in children:
             if p.poll() is None:

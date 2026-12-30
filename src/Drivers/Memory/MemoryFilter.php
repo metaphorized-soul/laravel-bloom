@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SunnyNath\Bloom\Drivers\Memory;
 
+use SunnyNath\Bloom\Core\Algorithms\ScalableBloomFilter;
 use SunnyNath\Bloom\Core\Algorithms\StandardBloomFilter;
 use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Enums\Insertion;
@@ -13,6 +14,7 @@ use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
 use SunnyNath\Bloom\Core\ValueObjects\FilterStatistics;
+use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterStatistics;
 use WeakReference;
 
 final readonly class MemoryFilter implements Filter
@@ -56,14 +58,19 @@ final readonly class MemoryFilter implements Filter
         return $generation;
     }
 
-    private function engine(bool $write = false): StandardBloomFilter
+    private function engine(bool $write = false): StandardBloomFilter|ScalableBloomFilter
     {
         return $this->current($write)->engine ?? throw new StaleFilterHandle('Generation retired.');
     }
 
     public function add(mixed $value): Insertion
     {
-        return $this->engine(true)->add($value);
+        $engine = $this->engine(true);
+        if ($engine instanceof ScalableBloomFilter) {
+            return ($this->owner->get() ?? throw new StaleFilterHandle)->insertScalable($this, $value);
+        }
+
+        return $engine->add($value);
     }
 
     public function check(mixed $value): Membership
@@ -83,7 +90,19 @@ final readonly class MemoryFilter implements Filter
 
     public function statistics(): FilterStatistics
     {
-        return $this->engine()->statistics();
+        $engine = $this->engine();
+        if ($engine instanceof ScalableBloomFilter) {
+            throw new UnsupportedCapability('Use scalableStatistics for layered filters.');
+        }
+
+        return $engine->statistics();
+    }
+
+    public function scalableStatistics(): ?ScalableFilterStatistics
+    {
+        $engine = $this->engine();
+
+        return $engine instanceof ScalableBloomFilter ? $engine->statistics() : null;
     }
 
     public function addMany(iterable $values): array

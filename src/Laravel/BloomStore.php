@@ -10,8 +10,10 @@ use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Contracts\FilterDiscovery;
 use SunnyNath\Bloom\Core\Contracts\FilterStore;
 use SunnyNath\Bloom\Core\Contracts\RebuildFilter;
+use SunnyNath\Bloom\Core\Contracts\ScalableCreation;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
+use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterOptions;
 
 final readonly class BloomStore
 {
@@ -20,6 +22,18 @@ final readonly class BloomStore
     public function store(): FilterStore
     {
         return $this->store;
+    }
+
+    /** @param array<array-key,mixed> $options */
+    public function createScalable(mixed $name, array $options = []): Filter
+    {
+        if (! $this->store instanceof ScalableCreation) {
+            throw new UnsupportedCapability('Portable scalable creation is unavailable on this store.');
+        }
+        $n = new FilterName($name);
+        $defaults = $this->config->options($n, []);
+
+        return $this->store->createScalable($n, new ScalableFilterOptions($options + ['capacity' => $defaults->capacity, 'error_rate' => $defaults->errorRate]));
     }
 
     /** @param array<array-key,mixed> $options */

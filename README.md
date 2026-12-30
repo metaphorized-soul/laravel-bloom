@@ -1,6 +1,6 @@
 # Laravel Bloom
 
-Sunny Nath’s `sunnynath/laravel-bloom` is an unpublished general-purpose PHP Bloom filter package with [optional Laravel integration](docs/architecture/laravel-integration.md). Use a [standalone filter](docs/architecture/standard-bloom-filter.md) or choose interchangeable [memory](docs/architecture/memory-driver.md), [filesystem](docs/architecture/filesystem-driver.md), [transactional database](docs/architecture/database.md) and [standard Redis bitmap](docs/architecture/redis.md) drivers. Memory remains the default. The optional [native RedisBloom driver](docs/architecture/redisbloom.md) uses server-managed filters through `redisbloom`. Standalone Redis 8.2.3 with Bloom 8.2.8 passed direct and scripted integration tests. Verify the exact module, permissions and memory limits before deployment. A fixed filter can accept a batch prefix before throwing NativeCapacityExceeded. See [recovery guidance](docs/architecture/redisbloom.md#native-replies-and-reconciliation).
+Sunny Nathâ€™s `sunnynath/laravel-bloom` is an unpublished general-purpose PHP Bloom filter package with [optional Laravel integration](docs/architecture/laravel-integration.md). Use a [standalone filter](docs/architecture/standard-bloom-filter.md) or choose interchangeable [memory](docs/architecture/memory-driver.md), [filesystem](docs/architecture/filesystem-driver.md), [transactional database](docs/architecture/database.md) and [standard Redis bitmap](docs/architecture/redis.md) drivers. Memory remains the default. The optional [native RedisBloom driver](docs/architecture/redisbloom.md) uses server-managed filters through `redisbloom`. Standalone Redis 8.2.3 with Bloom 8.2.8 passed direct and scripted integration tests. Verify the exact module, permissions and memory limits before deployment. A fixed filter can accept a batch prefix before throwing NativeCapacityExceeded. See [recovery guidance](docs/architecture/redisbloom.md#native-replies-and-reconciliation).
 
 Keep persistent filters synchronised with the authoritative data source. Bloom transactions commit separately from application records. See [deployment and reconciliation](docs/deployment/environments.md).
 
@@ -12,6 +12,25 @@ $possible = Bloom::filter('users')->mightContain('john@example.com');
 ```
 
 Memory membership lasts within one application scope. [Named declarations](docs/architecture/laravel-configuration.md) supply settings only.
+
+## Portable scalable filters
+
+Choose this opt-in memory engine when the eventual item count is uncertain. It keeps earlier layers and adds a larger, tighter bitmap when needed. Standard creation and native RedisBloom scaling stay separate. No persistent driver currently stores portable scalable layers.
+
+```php
+use SunnyNath\Bloom\Core\Algorithms\ScalableBloomFilter;
+use SunnyNath\Bloom\Core\ValueObjects\FilterName;
+use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterOptions;
+
+require 'vendor/autoload.php';
+$options = new ScalableFilterOptions(['capacity' => 1000, 'error_rate' => 0.001]);
+$filter = ScalableBloomFilter::create(new FilterName('events'), $options);
+$filter->addMany(range(1, 2000));
+$possible = $filter->mightContain(1);
+$stats = $filter->statistics();
+```
+
+With Laravel use `Bloom::driver('memory')->createScalable('events', ['capacity' => 1000])`. Keep the store alive and open the existing name within that scope. See [growth, resource limits and probability estimates](docs/architecture/scalable.md).
 
 ## Artisan
 
@@ -40,7 +59,7 @@ A missing scope may indicate data loss. Provision explicitly and reopen populate
 
 ## Run locally
 
-Use Composer 2 and 64-bit PHP 8.2–8.5 with built-in xxh64. From the source directory run `composer install` and `composer check`. Save this example in the project root or run it from there.
+Use Composer 2 and 64-bit PHP 8.2â€“8.5 with built-in xxh64. From the source directory run `composer install` and `composer check`. Save this example in the project root or run it from there.
 
 ```php
 <?php

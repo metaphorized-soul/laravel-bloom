@@ -21,6 +21,7 @@ use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 use SunnyNath\Bloom\Drivers\Memory\MemoryStore;
 use SunnyNath\Bloom\Laravel\BloomManager;
+use SunnyNath\Bloom\Laravel\Configuration;
 use SunnyNath\Bloom\Laravel\DriverRegistry;
 use SunnyNath\Bloom\Laravel\Facades\Bloom;
 use SunnyNath\Bloom\Laravel\Providers\BloomServiceProvider;
@@ -99,8 +100,26 @@ try {
     verify(Bloom::names() === []);
     $manager = $app->make(Lookup::class)->bloom;
     verify($manager === Bloom::getFacadeRoot());
+    if (! $partial) {
+        foreach (['file', 'database', 'redis', 'redisbloom'] as $driver) {
+            $settings = $config;
+            $settings['default'] = $driver;
+            $testManager = new BloomManager($app, $app->make(DriverRegistry::class), new Configuration($settings));
+            rejects(UnsupportedCapability::class, fn () => $testManager->createScalable('unsupported'));
+        }
+    }
     verify($app->make(FilterStore::class) === $manager->defaultStore()->store());
     verify($manager->driver('memory') === Bloom::driver('memory'));
+    $layered = Bloom::createScalable('layered', ['capacity' => 1]);
+    $layered->addMany(range(1, 10));
+    verify($manager->driver('memory')->open('layered')->mightContain(10));
+    $console = $app->make(Kernel::class);
+    verify($console->call('bloom:info', ['name' => 'layered', '--json' => true]) === 0);
+    $data = json_decode($console->output(), true, flags: JSON_THROW_ON_ERROR)['data'];
+    verify($data['layer_count'] === 4 && ! isset($data['hashes']));
+    Bloom::clear('layered');
+    rejects(StaleFilterHandle::class, fn () => $layered->add(1));
+    Bloom::delete('layered');
     rejects(FilterNotFound::class, fn () => Bloom::filter('users'));
     rejects(FilterNotFound::class, fn () => Bloom::open('users'));
     rejects(FilterNotFound::class, fn () => Bloom::delete('users'));
@@ -155,6 +174,7 @@ try {
         });
         verify($calls === 0);
         $custom = Bloom::driver('custom');
+        rejects(UnsupportedCapability::class, fn () => $custom->createScalable('no'));
         $custom->create('abc')->add('x');
         verify(Bloom::driver('custom')->open('abc')->mightContain('x') && $calls === 1);
         rejects(FilterNotFound::class, fn () => Bloom::driver('other')->open('abc'));
@@ -168,7 +188,12 @@ try {
 
     $old = Bloom::getOrCreate('old');
     $old->add(7);
+    if ($partial) {
+        Bloom::delete('Users');
+    }
+    $manager->driver('memory')->createScalable('scoped');
     $app->forgetScopedInstances();
+    rejects(FilterNotFound::class, fn () => Bloom::open('scoped'));
     verify(Bloom::getFacadeRoot() !== $manager);
     verify(! Bloom::exists('old'));
     $fresh = Bloom::create('old');

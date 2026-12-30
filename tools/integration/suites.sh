@@ -24,6 +24,9 @@ case "$1" in
  smoke) php -n tests/standalone.php; composer test;;
  core)
  python3 tools/integration/test_audit.py
+ php -n tests/Scalable/reference.php
+ php -n -d memory_limit=10M tests/Scalable/memory.php
+ if [[ $(php -r 'echo PHP_MINOR_VERSION;') == 4 ]]; then php -n tests/Scalable/study.php; fi
  composer validate --strict
  composer check-platform-reqs
  composer test

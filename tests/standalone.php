@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use SunnyNath\Bloom\Core\Algorithms\FilterSizer;
+use SunnyNath\Bloom\Core\Algorithms\ScalableBloomFilter;
 use SunnyNath\Bloom\Core\Algorithms\StandardBloomFilter;
 use SunnyNath\Bloom\Core\Encoding\TypedValueEncoder;
 use SunnyNath\Bloom\Core\Enums\Insertion;
 use SunnyNath\Bloom\Core\Hashing\IndexedHashGenerator;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
+use SunnyNath\Bloom\Core\ValueObjects\ScalableFilterOptions;
 use SunnyNath\Bloom\Drivers\Memory\MemoryStore;
 
 spl_autoload_register(static function (string $class): void {
@@ -32,5 +34,10 @@ $name = new FilterName('shared');
 $store->create($name)->add(42);
 if (! $store->open($name)->mightContain(42)) {
     throw new RuntimeException('Named membership failed.');
+}
+$scalable = ScalableBloomFilter::create($name, new ScalableFilterOptions(['capacity' => 1]));
+$scalable->addMany(range(1, 20));
+if (! $scalable->mightContain(1) || count($scalable->statistics()->layers) < 4) {
+    throw new RuntimeException('Standalone scalable membership failed.');
 }
 echo "Standalone OK\n";

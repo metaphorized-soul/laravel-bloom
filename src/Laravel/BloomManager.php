@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Contracts\Foundation\Application;
 use SunnyNath\Bloom\Core\Contracts\Filter;
 use SunnyNath\Bloom\Core\Exceptions\InvalidConfiguration;
+use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 
 final class BloomManager
@@ -62,6 +63,17 @@ final class BloomManager
     private function forName(mixed $name): BloomStore
     {
         return $this->driver($this->config->route(new FilterName($name)));
+    }
+
+    /** @param array<array-key,mixed> $options */
+    public function createScalable(mixed $name, array $options = []): Filter
+    {
+        $key = $this->config->route(new FilterName($name));
+        if (in_array($this->config->driver($key)['driver'], ['file', 'database', 'redis', 'redisbloom'], true)) {
+            throw new UnsupportedCapability('Portable scalable creation is unavailable on persistent drivers.');
+        }
+
+        return $this->driver($key)->createScalable($name, $options);
     }
 
     /** @param array<array-key,mixed> $options */

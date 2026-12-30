@@ -12,6 +12,7 @@ use SunnyNath\Bloom\Laravel\BloomStore;
 /**
  * @method static BloomStore driver(string $name)
  * @method static BloomStore defaultStore()
+ * @method static Filter createScalable(string $name, array<string,mixed> $options = [])
  * @method static Filter create(string $name, array<string,mixed> $options = [])
  * @method static Filter getOrCreate(string $name, array<string,mixed> $options = [])
  * @method static Filter open(string $name)
