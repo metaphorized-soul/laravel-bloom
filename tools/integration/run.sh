@@ -111,7 +111,18 @@ SQL
  fi
  if want database; then run database; fi
 fi
-if want laravel; then run laravel; fi
+# Release MySQL's tmpfs after the stress tests and between PHP versions.
+release_mysql() {
+ dc exec -T mysql df -h /var/lib/mysql
+ remove mysql
+}
+if want laravel; then
+ if want database; then
+  release_mysql
+  up mysql
+ fi
+ run laravel
+fi
 if [[ $suite != --core && $suite != --filesystem && $suite != --database ]]; then
  run clients
  if [[ $suite == --corrective ]]; then
@@ -151,6 +162,7 @@ if [[ $suite != --core && $suite != --filesystem && $suite != --database ]]; the
  if want laravel; then run framework 11 12 13; fi
  if [[ $suite == --laravel10 ]]; then run framework 10; fi
  if want benchmark; then run benchmark; fi
+ if want laravel; then release_mysql; fi
  if want accuracy; then run accuracy; fi
  if [[ $suite == --full-accuracy ]]; then run extended; fi
  remove native
@@ -161,7 +173,9 @@ if want core || want laravel; then
   stage
   if want core; then run core; fi
   if want laravel; then
+   up mysql
    run laravel
+   release_mysql
    if [[ $PHP_VERSION == 8.2 ]]; then
     run clients
     up native
