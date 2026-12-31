@@ -18,8 +18,13 @@ def run(*cmd,env=None):
     return sp.run(cmd,cwd=app,env=env,check=True)
 def php(code,*flags):
     run('php',*flags,'-r',code)
-def examples(page,kind='php'):
-    return re.findall(r'^\x60{3}'+kind+r'\n(.*?)^\x60{3}',(pkg/page).read_text(encoding='utf8'),re.M|re.S)
+def examples(page,kind='php',section=None):
+    text=(pkg/page).read_text(encoding='utf8')
+    if section:
+        _,heading,text=text.partition('## '+section+'\n')
+        assert heading,section
+        text=text.split('\n## ',1)[0]
+    return re.findall(r'^\x60{3}'+kind+r'\n(.*?)^\x60{3}',text,re.M|re.S)
 with tempfile.TemporaryDirectory() as tmp:
     app=Path(tmp)
     if fresh:
@@ -93,7 +98,7 @@ with tempfile.TemporaryDirectory() as tmp:
         $n=new SunnyNath\Bloom\Core\ValueObjects\FilterName('books');$s->verify($n);if(!$s->open($n)->mightContain(65))throw new Exception;""".replace('__DIR__','getcwd()'),'-n')
     else:
         run('php','artisan','package:discover')
-        laravel=examples('README.md')[1]
+        laravel,=examples('README.md',section='Laravel')
         boot=r"""require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();"""
         php(boot+laravel+'if(!$possible)throw new Exception;')
         run('php','artisan','list','bloom')
@@ -106,6 +111,8 @@ with tempfile.TemporaryDirectory() as tmp:
         run('php','artisan','vendor:publish','--tag=bloom-migrations')
         migration,=(app/'database/migrations').glob('*bloom*.php')
         assert migration.read_bytes()==(pkg/'database/migrations'/migration.name).read_bytes()
+        demo,=examples('README.md','sh','Artisan commands')
+        for cmd in demo.splitlines():run(*cmd.split())
         for cmd in examples('docs/artisan.md','sh')[0].splitlines():run(*cmd.split())
         (app/'resources/views').mkdir(parents=True,exist_ok=True)
         if major=='10':
