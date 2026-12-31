@@ -9,19 +9,19 @@
 
 ## Package boundaries
 
-SunnyNath\Bloom\Core owns contracts, enums, exceptions and value objects. PHP alone loads them. See [ADR 1](../decisions/001-boundaries.md).
+`SunnyNath\Bloom\Core` defines contracts, enums, exceptions and value objects that work without Laravel.
 
-[StandardBloomFilter](mathematics.md#standardbloomfilter) connects calculated dimensions and typed encoding to Floyd positions and the BitStorage aggregate contract. [BinaryBitSet](mathematics.md#packed-payload--msb0-v1) supplies instance-local packed bytes. tests/Fixtures freezes the layout across runtimes.
+[StandardBloomFilter](mathematics.md#standardbloomfilter) connects calculated dimensions and typed encoding to Floyd positions and the BitStorage aggregate contract. [BinaryBitSet](mathematics.md#packed-payload--msb0-v1) supplies instance-local packed bytes.
 
-[MemoryStore](storage-formats.md#named-memory-filters) owns named generations. MemoryFilter validates handle lifetime before delegating to StandardBloomFilter. FilterDiscovery is optional alongside the existing lifecycle interfaces. See [ADR 3](../decisions/003-memory-generations.md).
+[MemoryStore](storage-formats.md#named-memory-filters) owns named generations. Each handle checks its lifetime before using the selected engine. Discovery and lifecycle operations have separate contracts.
 
-[FileStore](filesystem.md#filestore) supplies persistent local storage through shadow pages and atomic publication. [ADR 5](../decisions/005-file.md) explains the design. PortableKernel shares membership operations with StandardBloomFilter.
+[FileStore](filesystem.md#filestore) uses shadow pages and atomic publication to persist local filters.
 
-Integration and backends
+### Integration and backends
 
 - Drivers/Database supplies PDO persistence. [Drivers/Redis](redis.md) supplies scripted bitmap operations. [Drivers/RedisBloom](redisbloom.md) uses native server commands and separate metadata. Third parties inject a FilterStore scoped to a backend and tenant. No global registry.
 - [Laravel](laravel.md#laravel-integration) registers a scoped manager and default store with application-wide factory registration. See [scope boundaries](laravel.md#laravel-scope-and-ownership).
-- Health probes will report reachability separately from generation readiness and source checkpoints. Keep probes outside the membership interface.
+- Check reachability, generation readiness and source checkpoints separately. A successful connection alone cannot establish membership coverage.
 
 ## Membership guarantees
 
@@ -51,7 +51,7 @@ Bloom commits are separate from source transactions. See [reconciliation](../dep
 
 ### Implemented primitives
 
-See the [standalone example](../../README.md). FilterSizer::calculate(FilterOptions) returns readonly FilterDimensions with options, bitCount, byteCount, hashCount, estimatedErrorRate and estimate(distinctCount). TypedValueEncoder implements ValueEncoder. IndexedHashGenerator::indexes accepts encoded bytes and a validated FilterDimensions and returns a non-empty ordered list of integers. The load estimate is exact for one draw under the ideal subset model and an upper bound for multiple insertions under that model. Unsupported dimensions, negative loads and incompatible hashing environments throw InvalidConfiguration. FilterInfo reports each capability once in first-seen order.
+See the [standalone example](../../README.md#standalone-php). FilterSizer::calculate(FilterOptions) returns readonly FilterDimensions with options, bitCount, byteCount, hashCount, estimatedErrorRate and estimate(distinctCount). TypedValueEncoder implements ValueEncoder. IndexedHashGenerator::indexes accepts encoded bytes and a validated FilterDimensions and returns a non-empty ordered list of integers. The load estimate is exact for one draw under the ideal subset model and an upper bound for multiple insertions under that model. Unsupported dimensions, negative loads and incompatible hashing environments throw InvalidConfiguration. FilterInfo reports each capability once in first-seen order.
 
 ### Implemented named PHP filters
 
@@ -94,7 +94,7 @@ Bloom::driver('memory')->open('users');
 
 - FilterOptions accepts only integer capacity from 1 to PHP_INT_MAX and finite float error_rate in (0,1), defaulting to 100000 and 0.001. InvalidConfiguration rejects coercion, null and unknown keys. Sizing must separately check derived limits before allocation. InvalidFilterName rejects names outside the [storage grammar](storage-formats.md#storage-rules).
 - FilterStore.create exclusively creates or throws FilterAlreadyExists. open (Laravel filter) resolves or throws FilterNotFound. Call getOrCreate explicitly to race safely on creation and compare capacity, probability, algorithm, encoding and format with the winner. Throw IncompatibleConfiguration on mismatch.
-- Filter.info returns a FilterInfo snapshot of name, options and supported Capability values. Check supports before dispatching an optional operation. ClearFilter.clear retains configuration with empty membership. DeleteFilter.delete removes membership and metadata. RebuildFilter.rebuild publishes a complete replacement atomically. Each operates on an existing scoped name or throws FilterNotFound. Reject stale handles after replacement. Remove is reserved for future safe entry removal.
+- Filter.info returns a FilterInfo snapshot of name, options and supported Capability values. Check supports before dispatching an optional operation. ClearFilter.clear retains configuration with empty membership. DeleteFilter.delete removes membership and metadata. RebuildFilter.rebuild publishes a complete replacement atomically. Each operates on an existing scoped name or throws FilterNotFound. Reject stale handles after replacement. Only counting handles advertise `Capability::Remove`. Follow the [removal rules](../counting-bloom.md) before using it.
 - Dispatchers throw UnsupportedCapability for unavailable operations. Backend failures throw StorageFailure with previous set and a redacted message, except for indeterminate outcomes described in [correctness](#membership-guarantees). Catch BloomException for package errors. Never expose chained diagnostics to clients. ValueEncoder rejects unsupported values with InvalidArgumentException.
 
 ### Persistent PHP filters
@@ -105,6 +105,8 @@ FileStore::verify(FilterName): void checks all selected pages in one shared lock
 
 DatabaseStore implements named storage, discovery, clear, delete and rebuild. DatabaseStore::verify(FilterName) performs a full scan.
 
+Memory, file, SQL and ordinary Redis stores implement `CountingCreation` and `ScalableCreation`. Native RedisBloom manages expansion separately. See [driver capabilities](../driver-selection.md).
+
 ## Backend responsibilities
 
 Bind one driver per FilterStore. Fail explicitly on missing commands or connectivity errors. Never switch stores silently. Follow the [generation protocol](storage-formats.md#storage-rules) and [correctness rules](#membership-guarantees).
@@ -113,11 +115,9 @@ Bind one driver per FilterStore. Fail explicitly on missing commands or connecti
 
 [MemoryStore](storage-formats.md#named-memory-filters) implements process-local storage, discovery and lifecycle. Each instance owns a separate registry. Its [replacement protocol](storage-formats.md#memory-lifecycle) rejects conflicting writes while readers use the old generation.
 
-[Native RedisBloom](redisbloom.md) uses a separate representation.
+### FileStore
 
-### [FileStore](filesystem.md#filestore)
-
-Use a stable separate lock file, shared for readers and exclusive for writers. Stream bounded binary chunks and verify lengths and checksums. Flush complete temporary generations on the same volume before publishing via atomic replacement. Coordinate open handles on Windows, test rename and durability on Linux and reject filesystems lacking reliable locks or atomic publication. On restart verify the committed generation before reclaiming abandoned files. Require only local PHP and suitable storage on shared hosts.
+[FileStore](filesystem.md#filestore) uses a stable separate lock file, shared for readers and exclusive for writers. Stream bounded binary chunks and verify lengths and checksums. Flush complete temporary generations on the same volume before publishing via atomic replacement. Coordinate open handles on Windows, test rename and durability on Linux and reject filesystems lacking reliable locks or atomic publication. On restart verify the committed generation before reclaiming abandoned files. Require only local PHP and suitable storage on shared hosts.
 
 ### Database
 
@@ -155,25 +155,14 @@ $this->app->make(DriverRegistry::class)->extend(
 
 Put `'small' => ['driver' => 'bounded', 'limit' => 5]` in bloom.drivers alongside the default. Then call `Bloom::driver('small')->create('users')` using the namespaced facade. Bloom::extend forwards to the same application registry but also resolves the current manager. Prefer DriverRegistry when registering providers.
 
-The factory receives the active application and configured options excluding driver. Validate implementation-specific keys and return a fresh FilterStore per invocation. Do not capture a tenant, scoped service, manager or constructed store. Factories live for the application lifetime and must stay out of cached configuration. Registering redis, file, database or memory again or repeating an implementation raises InvalidConfiguration.
+The factory receives the active application and configured options excluding driver. Validate implementation-specific keys and return a fresh FilterStore per invocation. Do not capture a tenant, scoped service, manager or constructed store. Factories live for the application lifetime and must stay out of cached configuration. Registering redis, redisbloom, file, database or memory again or repeating an implementation raises InvalidConfiguration.
 
-Only successful resolutions are cached per configured name per scope. Recursive resolution of a pending name, unknown implementations and invalid results raise InvalidConfiguration. Exceptions propagate unchanged. Finally releases the guard for retry. Optional interfaces FilterDiscovery, ClearFilter, DeleteFilter and RebuildFilter determine which operations the adapter may call. Drivers should advertise corresponding capabilities in FilterInfo.
+Only successful resolutions are cached per configured name per scope. Recursive resolution of a pending name, unknown implementations and invalid results raise InvalidConfiguration. Exceptions propagate unchanged. The manager releases the resolution guard even after a failure. Optional interfaces FilterDiscovery, ClearFilter, DeleteFilter and RebuildFilter determine which operations the adapter may call. Drivers should advertise corresponding capabilities in FilterInfo.
 
 ## Compatibility plan
 
-Core targets PHP 8.2–8.5 on Windows and Linux. No runtime extensions beyond standard PHP are required. The current contracts work with platform integers. See [ADR 2](../decisions/002-hashing.md) for the 64-bit sizing and indexing requirement. The generator verifies built-in xxh64 at construction and fails explicitly if unavailable. Foundation and encoder have no 64-bit gate. The [vectors](mathematics.md#compatibility-and-membership-diagnostics) target 64-bit hosts. The package retains typed-v1 but replaces the unreleased double-hash profile with xxh64-floyd-v1 under subset-bound-v1. Reject unknown profile pairs. Persist exact dimensions across machines because libm rounding near whole-bit boundaries can differ.
-
-Composer resolves development tools against 8.2.0. The selected [PHPUnit 11.5](https://github.com/sebastianbergmann/phpunit/blob/11.5/composer.json) requires PHP >=8.2, [PHPStan 2](https://github.com/phpstan/phpstan/blob/2.1.x/composer.json) supports ^7.4 or ^8.0 and [Pint 1.30.7](https://github.com/laravel/pint/blob/v1.30.7/composer.json) requires ^8.2.0. Check actual platform requirements in CI. Revisit tooling as support windows change.
+Core is tested on PHP 8.2–8.5 on Windows and Linux. Portable sizing and indexing require 64-bit PHP. The generator checks for `xxh64` at construction. Preserve `typed-v1`, `xxh64-floyd-v1` and `subset-bound-v1` together and reject unknown profiles. Persist exact dimensions because platform rounding near whole-bit boundaries can differ. See [compatibility diagnostics](mathematics.md#compatibility-and-membership-diagnostics).
 
 ### Laravel integration
 
-Windows x64 results with real framework consumers, using the [current](https://laravel.com/docs/13.x/releases#support-policy) and [historical](https://laravel.com/docs/11.x/releases#support-policy) PHP ranges. These results describe compatibility only. Use maintained framework releases in production.
-
-| laravel/framework | PHP versions passed |
-| --- | --- |
-| 10.50.5 | 8.2.29, 8.3.28 |
-| 11.57.2 | 8.2.29, 8.3.28, 8.4.15 |
-| 12.78.0 | 8.2.29, 8.3.28, 8.4.15, 8.5.0 |
-| 13.49.0 | 8.3.28, 8.4.15, 8.5.0 |
-
-Each major uses one production install reused across its listed runtimes. No Testbench dependency. See [testing](../../CONTRIBUTING.md) for reproducible commands. Hosted jobs have not been executed locally.
+Use a [maintained Laravel release](../installation.md). Laravel 10 and 11 are historical compatibility targets. The [verification guide](https://github.com/metaphorized-soul/laravel-bloom/blob/main/docs/development/verification.md#compatibility-evidence) lists tested framework and PHP combinations.

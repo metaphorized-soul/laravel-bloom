@@ -39,7 +39,7 @@ final class UserLookup
 
 Constructor injection and the facade resolve the same manager in one scope. Injecting SunnyNath\Bloom\Core\Contracts\FilterStore returns the default raw typed store, identical to `Bloom::defaultStore()->store()`. Its operations take FilterName and FilterOptions directly and bypass Laravel declarations. Use BloomManager to route names and apply configuration.
 
-exists returns bool. names returns a list of strings for the default or explicitly selected store only. clear, delete and rebuild return void. Optional operations require the corresponding Core interface or throw UnsupportedCapability. Generation changes invalidate old handles. Reopen after clear or rebuild. Missing names raise FilterNotFound. No individual removal exists.
+exists returns bool. names returns a list of strings for the default or explicitly selected store only. clear, delete and rebuild return void. Optional operations require the corresponding Core interface or throw UnsupportedCapability. Generation changes invalidate old handles. Reopen after clear or rebuild. Missing names raise FilterNotFound. Only a [counting handle](../counting-bloom.md) can remove an independently confirmed occurrence. There is no Artisan removal command.
 
 See [configuration](#configuration), [lifetime](#laravel-scope-and-ownership), [extensions](extensions.md#driver-extensions) and [tested versions](extensions.md#compatibility-plan).
 
@@ -95,7 +95,7 @@ The provider registers BloomManager and the default typed FilterStore as scoped 
 
 At a Laravel scoped reset the next lookup gets a new manager and fresh built-in stores. Retaining an old manager, adapter or store can keep its old handles usable against the old data. It cannot redirect those handles into the new scope. When the owner is gone, a weak memory handle throws StaleFilterHandle. Never retain scoped objects inside singletons, static variables or long-lived callbacks.
 
-Ordinary PHP-FPM requests do not share membership. Queue workers and Octane must start each job or request with a fresh Laravel scope. Separate workers and deployments have independent state. A custom long-running loop must reset scoped bindings at a safe boundary after work completes. The integration suite calls forgetScopedInstances on real containers. It does not simulate a production Octane server or queue.
+With memory storage, ordinary PHP-FPM requests do not share membership. Queue workers and Octane must start each job or request with a fresh Laravel scope. Workers share persistent data only when configured for the same backend and scope. A custom long-running loop must reset scoped bindings at a safe boundary after work completes. The integration suite calls forgetScopedInstances on real containers. It does not simulate a production Octane server or queue.
 
 One scope may still process multiple tenants. Use an independent `new SunnyNath\Bloom\Drivers\Memory\MemoryStore()` per tenant and release it after work, or select separate trusted, bounded store configurations. Do not route arbitrary tenant names into an unbounded registry. Memory is volatile. Keep authoritative data elsewhere and repopulate explicitly.
 
@@ -212,7 +212,6 @@ php artisan bloom:create visitors --driver=redisbloom --capacity=100000
 ```
 
 Doctor includes PHP version, integer width and checks. PASS means the named observation succeeded, WARN flags a limitation, FAIL requires investigation and UNKNOWN was unverified. For example, a missing file directory gives directory UNKNOWN and writes UNKNOWN. Check the private path and permissions. A writable hint proves neither lock nor publication safety. Database catalogue checks exercise a transaction and guard, without proving page integrity. Verify migration and primary access on failure. Redis checks exercise the driver catalogue and native command probe where applicable. INFO memory may return UNKNOWN under ACLs. Verify noeviction with the operator. No CONFIG privilege is requested. Custom factories are left unexecuted. Doctor assumes trusted application boot and connection hooks. It cannot certify writes, persistence or source freshness.
-
 
 #### Registration and preflight
 

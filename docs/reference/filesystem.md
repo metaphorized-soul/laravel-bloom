@@ -32,7 +32,7 @@ $possible = (new FileStore($options))->open($name)->mightContain('john@example.c
 
 In another process use open with the same scope. Create rejects existing names. Compatible getOrCreate compares capacity and binary64 probability. Open, exists and compatible getOrCreate validate the manifest, identity, exact bank length and generation prefix. These certify structural presence only. They can succeed with an unrelated damaged page. Missing active data in an existing directory raises a storage exception. No damaged generation is reinitialized. Names, statistics and lifecycle operations still scan the complete selected payload. A handle lookup verifies metadata, file length, generation and all requested pages, even after observing a zero. Untouched corruption may remain undetected until full verification. Reuse a handle for multiple lookups. info is metadata only. Statistics derives occupancy by scanning committed bytes. FileStore::FORMAT is file-v1.
 
-Discovery returns FilterName objects in ascending byte order. Missing names raise FilterNotFound on open. Corruption, storage and lock failures propagate. FilterInfo advertises clear, delete and rebuild. Clear retains dimensions. Delete retires the name. Rebuild streams values into a private packed image. After any successful replacement reopen the name. Ordinary insertions keep handles valid. No individual removal.
+Discovery returns FilterName objects in ascending byte order. Missing names raise FilterNotFound on open. Corruption, storage and lock failures propagate. FilterInfo advertises clear, delete and rebuild. Clear retains dimensions. Delete retires the name. Rebuild streams values into a private packed image. After any successful replacement reopen the name. Ordinary insertions keep handles valid. Only [counting filters](../counting-bloom.md) support individual removal with independent authorization.
 
 ### Laravel
 
@@ -104,9 +104,7 @@ Validate length, magic, exact profile, manifest digest, canonical re-encoding, s
 
 The active bank is the file named 0 or 1. It holds the generation as 16 raw bytes then two consecutive equal slots per page, total 16 + 2B. For page i, L = min(4096, B − 4096i). Read L bytes at 16 + 8192i + selector × L. Digest input is raw generation, i as four big-endian bytes and the selected L bytes. Concatenate selected slots for the canonical [msb0-v1 payload](mathematics.md#packed-payload--msb0-v1). Unused low bits in the last byte must be zero. Ignore inactive bytes. Occupancy is the popcount of selected bytes and has no stored field. No journal.
 
-tests/Fixtures/file-v1.json stores exact head and data hex for nine deterministic images. The source and count fields select a zero-based case and prefix of rows in binary-v1.json. Namespace fixtures has no tenant. The name hashes to a deterministic fixture generation, then the generation hashes to its revision, both truncated to 16 raw bytes. Only test fixtures use deterministic IDs. Run python tests/reference_file.py to independently reconstruct and compare every byte. FileStoreTest installs and opens those images and compares the logical payload with StandardBloomFilter. Checksums detect accidental damage. They provide no authentication or rollback protection.
-
-The six additional file-pages-v1.json images use explicitly validated dimensions for 4095, 4096, 4097 (both final selectors), 8192 and 9001 logical bytes. Run python tests/reference_pages.py to reconstruct them. Inactive slots deliberately contain nonzero data. Full verification applies to selected bytes only.
+Full verification covers selected bytes only. Inactive slots may contain old data. Checksums detect accidental damage but provide no authentication or rollback protection.
 
 ## Publication and recovery
 

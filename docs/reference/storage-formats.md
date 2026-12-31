@@ -11,13 +11,13 @@
 
 ## Storage rules
 
-[File-v1](filesystem.md#file-v1-binary-layout) is the first implemented container. It uses fixed-width and NUL-separated identities with SHA-256 path mapping and a separate atomic manifest. [Recovery](filesystem.md#publication-and-recovery) covers interruption. The following are general design guidelines for other backends.
+[File storage](filesystem.md#file-v1-binary-layout) maps identities to paths with SHA-256 and publishes a separate atomic manifest. See [interrupted publication](filesystem.md#publication-and-recovery). SQL and Redis use their own envelopes.
 
-The package defines the raw [msb0-v1 payload](mathematics.md#packed-payload--msb0-v1) only. Its final byte may have unused zero low bits. Restore exact stored dimensions after verifying the envelope. Never recalculate dimensions or trust raw bytes alone.
+The standard bitmap uses the [msb0-v1 payload](mathematics.md#packed-payload--msb0-v1). Its final byte may have unused zero low bits. Restore exact stored dimensions after verifying the envelope. Never recalculate dimensions or trust raw bytes alone.
 
-FilterName preserves case and matches ASCII [A-Za-z0-9][A-Za-z0-9_-]{0,63} across all platforms. Bind the authenticated tenant and application namespace separately from the logical name. Length-frame each component and encode the tuple as lowercase hex with a fixed safe prefix. Bound backend lengths and reject overflow. Use binary SQL comparisons and bound parameters in fixed tables, safe filenames under a trusted root and fixed Redis commands with separate key arguments. Never interpret logical names as paths, SQL identifiers or commands.
+FilterName preserves case and matches ASCII `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` across all platforms. Bind the authenticated tenant and application namespace separately from the logical name. For new backends, length-frame each component and encode the tuple as lowercase hex with a fixed safe prefix. Bound backend lengths and reject overflow. Use binary SQL comparisons and bound parameters in fixed tables, safe filenames under a trusted root and fixed Redis commands with separate key arguments. Never interpret logical names as paths, SQL identifiers or commands.
 
-Define a portable header with magic, format version, algorithm and revision, encoder ID, index profile ID, sizing policy ID, capacity, error rate, dimensions, byte and bit order, generation, readiness, payload length and checksum. Specify numeric wire encodings and fixtures before persistence. Validate lengths against configured bounds before reading or allocating. Reject unsupported versions, mismatches, checksum failures, missing chunks and truncation explicitly. Never decode PHP objects from storage.
+For a new format, define a header with magic, format version, algorithm and revision, encoder ID, index profile ID, sizing policy ID, capacity, error rate, dimensions, byte and bit order, generation, readiness, payload length and checksum. Specify numeric wire encodings explicitly. Validate lengths against configured bounds before reading or allocating. Reject unsupported versions, mismatches, checksum failures, missing chunks and truncation explicitly. Never decode PHP objects from storage.
 
 Build replacements privately, capture concurrent changes by replay or dual writes, fence writers at cutover and atomically switch the active generation after validation. Retain old data until readers drain. Recover from a crash using the last verified committed generation or fail closed to unknown. Changing driver settings does not migrate data. Require explicit verified conversion or repopulation from authoritative values across incompatible formats.
 
@@ -26,7 +26,7 @@ The [database-v1 format](database.md#database-v1) stores a canonical descriptor 
 ## Memory lifecycle
 
 - create validates and sizes the options, reserves space, constructs an empty generation and publishes it. A duplicate raises FilterAlreadyExists. open returns a new handle to existing data or raises FilterNotFound. Neither open nor compatible resolution allocates another payload.
-- getOrCreate creates only when absent. For an existing name it compares integer capacity and floating target exactly, even if rounding produces the same dimensions. All entries use StandardBloomFilter with typed-v1, xxh64-floyd-v1, subset-bound-v1 and msb0-v1. There is no selectable alternative or raw import. Administrative limits are separate. A mismatch raises IncompatibleConfiguration without replacing data.
+- getOrCreate creates only when absent. For an existing name it compares integer capacity and floating target exactly, even if rounding produces the same dimensions. Standard entries use StandardBloomFilter with typed-v1, xxh64-floyd-v1, subset-bound-v1 and msb0-v1. There is no selectable alternative or raw import. Administrative limits are separate. A mismatch raises IncompatibleConfiguration without replacing data.
 - clear publishes an empty replacement with the same options. delete retires the generation and releases active accounting without promising physical erasure. All lifecycle operations require an existing name.
 - rebuild streams the caller's complete authoritative replacement into private storage. Repeated inputs use ordinary insertion semantics. Empty input explicitly empties the filter. Source or encoding exceptions propagate and leave the old generation and its handles usable. A successful swap invalidates all prior handles. There is no external database snapshot, replay or background coordination.
 
@@ -127,7 +127,7 @@ info() advertises Clear, Delete and Rebuild on the store. Only [counting handles
 
 Keep a strong reference to the store. Handles hold weak references to both owner and generation. Cloning is disabled and PHP serialization and restoration throw UnsupportedCapability. Dropping the owner makes subsequent handle access stale. Previously returned metadata and statistics remain historical snapshots.
 
-In PHP-FPM assume request scope. CLI state lasts only while the process and owner live. Separate OS processes, queue workers, restarts and deployments do not share or recover these bytes. In Octane or queue workers, construct a store per tenant and request or job. Reuse one deliberately only within the same trusted scope, bound its lifetime and release references on job completion. Avoid global caches of tenant stores. Durable coordination requires a future shared backend.
+In PHP-FPM assume request scope. CLI state lasts only while the process and owner live. Separate OS processes, queue workers, restarts and deployments do not share or recover these bytes. In Octane or queue workers, construct a store per tenant and request or job. Reuse one deliberately only within the same trusted scope, bound its lifetime and release references on job completion. Avoid global caches of tenant stores. For durable coordination, choose a [persistent store](../driver-selection.md).
 
 ## MemoryStore budgets
 
@@ -225,7 +225,7 @@ Install the same Composer package and use its autoloader. The portable core need
 | VPS, ordinary Redis | RedisStore with a standalone primary, no TTL and no eviction | Revision-fenced final HSET |
 | One process | MemoryStore | No durable receipts |
 
-Stop old writers before creating the new types. Older releases do not understand counting descriptors. Existing standard and scalable images are unchanged. Back up every member of a scope at one checkpoint before upgrade. An older deployment must use a separate scope if it cannot read the new type.
+Before introducing counting filters, check every reader and writer for descriptor support. Stop incompatible writers and isolate incompatible readers in a separate scope. Back up every member of the scope at one checkpoint before upgrading.
 
 ### Standalone and Laravel
 
@@ -355,9 +355,9 @@ Plan sequentially with checked integer multiplication and float64 multiplication
 
 Allocate layer zero immediately. After its designed count of state-changing insertions, the next value excluded by all layers starts a new bitmap. A positive anywhere returns Unchanged, including false positives. This is safe only because all layers survive until whole-generation replacement. No exact unique count is known. Queries never grow the filter. Errors propagate. A failure before publishing a layer leaves the old bitmaps and counters intact. Batches make one ordered pass and may retain a successful prefix.
 
-### Study protocol fixed before execution
+### Interpreting accuracy studies
 
-Use disjoint deterministic sequences and two-sided Wilson intervals with z=3.29. FAIL on a retained miss, a positive on empty, or a lower endpoint above twice the request. WARN when the lower endpoint exceeds the request. Flag fewer than 30 expected hits at the target as underpowered. Rows share probes across growth phases. Intervals are descriptive per row without family-wise correction. Zero hits is not proof of zero probability.
+Compare disjoint negative probes with the target rate. With fewer than 30 expected positives, a trial has limited power. Zero hits do not establish zero probability. When growth phases reuse probes, per-row Wilson intervals are descriptive and do not provide simultaneous coverage.
 
 ### Configuration and failure
 
@@ -410,10 +410,6 @@ Select memory, file, database or ordinary Redis. Manager routing and configured 
 ### Reading statistics
 
 The immutable snapshot includes options, layers, per-layer changes, activeLayer (zero-based), capacity, bits, occupied, bytes, remainingBytes and occupancy (occupied divided by all usable bits). Each layer provides its own dimensions, requested rate, hash count, bytes, occupancy and conditionalErrorRate. allocatedRate sums allocated targets. estimatedAtCapacity sums design estimates and estimatedRate sums conditional occupancy estimates, both capped at one. They are model-based union estimates. Empirical rates come only from measured negative probes. A negative lookup visits every layer, paying the sum of their individual hashing and test costs. Earlier exits depend on workload. See [persistent storage](#portable-scalable-persistence).
-
-### Reproduction
-
-Run `php -n tests/Scalable/reference.php`, `php -n tests/Scalable/study.php`, `php -n tests/Scalable/study.php --extended` and `php -n tests/Scalable/benchmark.php` from an installed checkout. The independent `python3 tests/reference_scalable.py` uses the same development-only xxhash module as the standard reference. The Docker core stage runs the ordinary study on PHP 8.4 and both references across the matrix. The benchmark reports microseconds. Each rollover and first insertion is a single event, so its percentiles reduce to that sample. Negative probes are disjoint inputs that may produce false positives.
 
 ## Portable scalable persistence
 

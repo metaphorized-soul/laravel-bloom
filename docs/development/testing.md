@@ -1,12 +1,10 @@
-# Verification
+# Testing the package
 
 For Docker Desktop with Ubuntu under WSL2 or native Linux, see the [disposable integration runner](../../tools/integration/README.md). Use `bash tools/integration/run.sh --full` for the upstream matrix and `--full-accuracy` separately for the extended study.
 
 Use composer validate --strict, composer test (or composer test:unit), composer analyse and composer format:check. composer check runs the read-only suite. composer format applies Pint. Check installed PHP extensions with composer check-platform-reqs. CI resolves dependencies on Linux PHP 8.2–8.5 and Windows 8.4. Run GitHub Actions separately from local checks.
 
-composer check also runs php -n tests/standalone.php with a source-only autoloader. It exercises sizing, encoding, indexing and real standalone membership without Composer dependencies. PHPUnit reads [frozen vectors](../reference/mathematics.md#compatibility-and-membership-diagnostics) directly, including in CI. Python is optional for independent review.
-
-Run php -n tests/Diagnostics/study.php baseline, study or bench separately for hash profile comparisons. The full study runs 400 trials with 20,000 probes each and may take several minutes. Keep these diagnostics outside CI. See [fixture verification](../reference/mathematics.md#compatibility-and-membership-diagnostics) for independent checks.
+`composer check` runs `php -n tests/standalone.php` with a source-only autoloader. It exercises sizing, encoding, indexing and membership without Composer dependencies. PHPUnit reads frozen vectors directly. See [independent verification](verification.md) for reference generators and compatibility checks.
 
 ## Bitmap accuracy and performance
 

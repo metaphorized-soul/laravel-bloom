@@ -84,7 +84,7 @@ bytes() and filter snapshot() return binary strings by value. PHP may share the 
 
 BinaryBitSet::fromBytes(bitCount, bytes, maxBytes) requires a positive supported integer size, an actual string of exactly the computed length within budget, and zero padding. InvalidConfiguration rejects bad values. 8080 passes for nine bits but 8081 fails. FFF8 passes for thirteen while FFFF fails. Restoration counts set bits through 64 KiB chunks and 256-bin byte histograms in linear time with bounded scratch space. The caller already owns the input buffer.
 
-This checks shape only. A changed usable bit can still pass validation. The raw bytes lack identity, readiness, version envelope and integrity protection. No high-level filter import exists. See [future storage](storage-formats.md#storage-rules).
+This checks shape only. A changed usable bit can still pass validation. The raw bytes lack identity, readiness, version envelope and integrity protection. No high-level filter import exists. See [storage envelopes](storage-formats.md#storage-rules).
 
 ## StandardBloomFilter
 
@@ -96,12 +96,8 @@ addMany, checkMany and mightContainMany consume iterables incrementally. Each re
 
 info() exposes immutable name and options with no administrative capabilities. statistics() gives an immutable [occupancy snapshot](#occupancy-and-probability). snapshot() deliberately exposes [raw bytes](#packed-payload--msb0-v1) by value.
 
-BitStorage groups testAll and setMany per item. Future portable stores can coordinate an entire operation remotely. They must keep errors distinct from absence and report accurate occupancy for this engine. Raw export stays outside BitStorage. Native RedisBloom can implement Filter directly without these statistics or bit operations.
+`BitStorage` groups `testAll` and `setMany` per item. Implementations must distinguish failures from absence and report accurate occupancy for this engine. Raw export stays outside the interface. Native RedisBloom implements membership without portable bit operations.
 
 ## Compatibility and membership diagnostics
 
-Run composer test on 64-bit PHP. tests/Fixtures/portable-v1.json preserves typed-v1 bytes, the original 70 unsigned reductions, 18 progression vectors and nine conventional sizing examples. The historical PHP implementation is test-only. floyd-v1.json freezes the same 18 frames with m, k, ordered positions and per-ordinal hex digests plus 12 revised sizing cases.
-
-Use Python 3.13 with xxhash 4.1.0 in isolation for optional verification. Run python tests/reference.py first, then python tests/reference_r1.py. The latter reuses checked frames, uses unbounded modulo and combinations, searches all k with 90-digit Decimal arithmetic and enumerates historical masks. Add --probe for the revised integer and prefix trials. Add --cost with bench output on standard input to count historical retries. Use --write only for reviewed fixture creation. Never replace historical answers to hide a mismatch.
-
-Run php -n tests/Diagnostics/study.php with baseline for four integer cases, study for five families across 40 shapes or bench for five timing samples. Accuracy rows show profile, capacity, target, bits, k, estimate, family, occupancy, probes, false positives and observed rate. Each PHP trial rechecks every insertion. Bench rows show profile, capacity, target, bits, k, median milliseconds per 5000, sequences/second and incremental peak PHP bytes. Diagnostics use test-only byte strings and no persistent storage. Local observations are recorded in the the current profile reports.
+When results differ across hosts, compare the typed input bytes, encoder and index profile identifiers, stored dimensions and bit order. The historical `xxh64-double-v1` profile is incompatible with `xxh64-floyd-v1`. Never reopen an image by silently changing profiles. If compatibility is uncertain, query the source of truth and rebuild from authoritative values.
