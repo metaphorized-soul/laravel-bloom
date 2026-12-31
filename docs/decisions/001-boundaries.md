@@ -1,6 +1,6 @@
 # ADR 1 — One installable core
 
-Accepted for BLOOM-001. Standalone consumers need no framework or external services. Keep one PSR-4 library and isolate optional adapters. The maintenance cost is explicit dependency checks when loading future integrations.
+Accepted for The package. Standalone consumers need no framework or external services. Keep one PSR-4 library and isolate optional adapters. The maintenance cost is explicit dependency checks when loading future integrations.
 
 Filter unifies membership and metadata. FilterStore binds creation and resolution to one scope, avoiding ambient tenant state. Separate clear, delete and rebuild contracts let read/write backends omit administration. Capability flags support discovery without probing by destructive calls. ValueEncoder keeps domain normalization outside algorithms.
 

@@ -4,7 +4,7 @@
 
 ## Use
 
-See the [standalone example](../../README.md#counting-filters). With a named store, keep the owner alive throughout the operation.
+See the [standalone example](../counting-bloom.md). With a named store, keep the owner alive throughout the operation.
 
 ```php
 use SunnyNath\Bloom\Core\Contracts\CountingFilter;

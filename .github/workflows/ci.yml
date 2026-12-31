@@ -25,6 +25,12 @@ jobs:
       - run: composer update --prefer-dist --no-interaction --no-progress
       - run: composer check-platform-reqs
       - run: composer check
+      - name: Check documentation and install the distribution
+        if: runner.os == 'Linux' && matrix.php == '8.4'
+        run: |
+          python3 tools/release/docs.py
+          python3 tools/release/archive.py .build/dist
+          python3 tools/release/consumer.py .build/dist/sunnynath-laravel-bloom-composer-dist.zip
       - run: php -n tests/Counting/reference.php
       - run: php -n tests/Counting/state.php
       - run: php -n -d memory_limit=14M tests/Counting/memory.php

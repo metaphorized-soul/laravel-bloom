@@ -1,24 +1,6 @@
 # Laravel integration
 
-## Install this unpublished source
-
-In the consuming application's composer.json add a path repository pointing to the package root. Preserve other repositories. Pin the local version explicitly so installation works regardless of the current branch.
-
-```json
-{
-    "repositories": [
-        {
-            "type": "path",
-            "url": "../bloom",
-            "options": {"versions": {"sunnynath/laravel-bloom": "dev-local"}}
-        }
-    ]
-}
-```
-
-Run `composer require sunnynath/laravel-bloom:dev-local` in the consumer. After a future Packagist publication the intended command is `composer require sunnynath/laravel-bloom`. No public release is assumed.
-
-Composer extra.laravel.providers lists SunnyNath\Bloom\Laravel\Providers\BloomServiceProvider. Laravel's normal discovery registers it. Run `php artisan package:discover` to rebuild the manifest. No global facade alias is installed. If discovery is disabled, add `SunnyNath\Bloom\Laravel\Providers\BloomServiceProvider::class` to config/app.php providers for a Laravel 10 skeleton or bootstrap/providers.php for newer skeletons. An application provider may also call `$this->app->register(\SunnyNath\Bloom\Laravel\Providers\BloomServiceProvider::class)`.
+See [installation](../installation.md) and [provider registration](../laravel.md).
 
 ## Use inside a request or job
 

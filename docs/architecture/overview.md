@@ -8,9 +8,8 @@ SunnyNath\Bloom\Core owns contracts, enums, exceptions and value objects. PHP al
 
 [FileStore](filesystem-driver.md) supplies persistent local storage through shadow pages and atomic publication. [ADR 5](../decisions/005-file.md) explains the design. PortableKernel shares membership operations with StandardBloomFilter.
 
-Integration and planned backends
+Integration and backends
 
 - Drivers/Database supplies PDO persistence. [Drivers/Redis](redis.md) supplies scripted bitmap operations. [Drivers/RedisBloom](redisbloom.md) uses native server commands and separate metadata. Third parties inject a FilterStore scoped to a backend and tenant. No global registry.
 - [Laravel](laravel-integration.md) registers a scoped manager and default store with application-wide factory registration. See [scope boundaries](laravel-lifecycle.md).
 - Health probes will report reachability separately from generation readiness and source checkpoints. Keep probes outside the membership interface.
-- tests/{Contract,Integration,Feature,Support} and benchmarks/ arrive with runnable consumers. See the [testing plan](../development/testing.md).

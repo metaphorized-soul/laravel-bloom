@@ -1,6 +1,6 @@
 # ADR 3 — One object per memory generation
 
-Accepted for BLOOM-004. A name can be deleted and recreated with identical configuration. Comparing names, options or resettable counters would let stale writers reach a new filter.
+Accepted for The package. A name can be deleted and recreated with identical configuration. Comparing names, options or resettable counters would let stale writers reach a new filter.
 
 MemoryStore owns an insertion-ordered registry of MemoryGeneration objects. MemoryFilter holds weak references and checks availability before delegating each operation. Retirement disconnects the engine even if a generation object survives temporarily. A recreated name always gets a new object. No static state or cycles between handles and the store are required.
 

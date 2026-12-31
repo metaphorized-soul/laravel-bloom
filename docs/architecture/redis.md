@@ -1,8 +1,8 @@
 # Standard Redis bitmap storage
 
-BLOOM-008 uses ordinary Redis commands and Lua. No RedisBloom module is required. [Native RedisBloom](redisbloom.md) is a separate driver. Memory remains the default. Applications using other stores need no Redis service or client.
+The package uses ordinary Redis commands and Lua. No RedisBloom module is required. [Native RedisBloom](redisbloom.md) is a separate driver. Memory remains the default. Applications using other stores need no Redis service or client.
 
-Use 64-bit PHP 8.2+ and a dedicated single-primary endpoint. Target Redis Open Source 7.2+ with scripting and the commands below. This is a conservative support floor. Windows tests used Memurai reporting Redis 8.2.10 compatibility. Ubuntu Redis 7.2 and 8.2 CI is configured and awaits execution. No Cluster run.
+Use 64-bit PHP 8.2+ and a dedicated single-primary endpoint. Target Redis Open Source 7.2+ with scripting and the commands below. This is a conservative support floor. Windows tests used Memurai reporting Redis 8.2.10 compatibility. The local integration suite uses Redis 7 and 8. No Cluster run.
 
 One hash per scope permits a single final multi-field command for each publication, including creation, catalogue changes and deletion. A string per bitmap plus separate metadata would require coordinating multiple writes and detecting split eviction. Independent SETBIT calls could expose incomplete masks. The driver keeps 4096-byte packed pages so a normal read or insertion touches only selected pages in the server. PHP sends positions computed with TypedValueEncoder and IndexedHashGenerator. PHP rebuilds use PortableKernel and BinaryBitSet. No application values are persisted.
 
@@ -97,7 +97,7 @@ The shipped connection name is default. Use it only if specifically dedicated an
 
 ## redis-v1 format
 
-The key is clientPrefix + prefix + `:{` + lowercase SHA-256 of prefix, one NUL and namespace + `}:filters`. Package prefix is 1–48 and namespace 1–128 ASCII letters, digits, underscores or hyphens. FilterName enforces its existing 1–64 character alphabet. Names and namespaces are case-sensitive. The key contains a controlled hash tag. Prefix and namespace are trusted configuration.
+The key is clientPrefix + prefix + `:{` + lowercase SHA-256 of prefix, one NUL and namespace + `}:filters`. Package prefix is 1â€“48 and namespace 1â€“128 ASCII letters, digits, underscores or hyphens. FilterName enforces its existing 1â€“64 character alphabet. Names and namespaces are case-sensitive. The key contains a controlled hash tag. Prefix and namespace are trusted configuration.
 
 The hash has these fields, with canonical decimal indices starting at zero.
 
@@ -147,7 +147,7 @@ Use RedisStore::verify(name) for full page lengths, padding and checksums on one
 
 For new names both create and getOrCreate require structural integrity and check each proposed page for absence, including empty values. The script checks quota and slot availability and builds the new image privately before its sole HSET. A damaged destination is never cleaned up automatically. Existing compatible handles still use lightweight open checks. No format change or migration is required.
 
-A full scope holds at most 128 × 512 pages, 256 MiB of logical payload plus metadata, seals and Redis overhead. Structural verification and new-name creation can inspect 65,536 existing page identities in one script, with up to 512 destination checks. No unbounded key scans or per-page network requests. A full scope can block other users of the primary. Partition busy independent workloads and schedule diagnostics outside peak traffic.
+A full scope holds at most 128 Ã— 512 pages, 256 MiB of logical payload plus metadata, seals and Redis overhead. Structural verification and new-name creation can inspect 65,536 existing page identities in one script, with up to 512 destination checks. No unbounded key scans or per-page network requests. A full scope can block other users of the primary. Partition busy independent workloads and schedule diagnostics outside peak traffic.
 
 ## Expiration and eviction
 

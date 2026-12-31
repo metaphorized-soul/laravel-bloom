@@ -56,6 +56,10 @@ stage() {
  docker build --quiet --label org.sunnynath.bloom.integration=php --build-arg PHP_IMAGE="$(grep -F "php:$PHP_VERSION-cli-bookworm@" tools/integration/images.lock)" -t "sunnynath-bloom-integration:$PHP_VERSION" -f tools/integration/Dockerfile.php tools/integration
  dc up -d --wait php
  execphp php -r 'exit((PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION) === $argv[1] ? 0 : 1);' "$PHP_VERSION"
+ if [[ -n ${BLOOM_DIST_ZIP:-} ]]; then
+  execphp sh -ec 'cat > /tmp/bloom-dist.zip' < "$BLOOM_DIST_ZIP"
+  tar cf - tools/release/consumer.py | execphp tar xf -
+ fi
  git ls-files -z --cached --others --exclude-standard -- src tests config database tools/integration composer.json phpunit.xml.dist phpstan.neon.dist phpstan.laravel.neon LICENSE README.md .github |
  python3 -c 'import sys,pathlib
 for raw in sys.stdin.buffer.read().split(b"\0"):

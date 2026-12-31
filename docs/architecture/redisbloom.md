@@ -172,7 +172,7 @@ For a VPS or dedicated server restrict network access, provision memory and moni
 
 For unsupported commands check the actual server and module build. For ACL errors check COMMAND INFO and script subcommands. For invalid clients check transport, serialization, retries and prefix. For a blocked rebuild inspect its lease. For a missing or damaged committed filter use the recovery procedure. Never convert a storage exception to false.
 
-See [test instructions](../development/testing.md) for repeatable performance and accuracy studies. Local measurements used an emulated Linux primary. They cannot predict production latency. Benchmark the actual native service including scripting overhead, client transport, expansion and peak replacement memory before production deployment.
+See [test instructions](../../CONTRIBUTING.md) for repeatable performance and accuracy studies. Local measurements used an emulated Linux primary. They cannot predict production latency. Benchmark the actual native service including scripting overhead, client transport, expansion and peak replacement memory before production deployment.
 
 ## Observed small-filter accuracy
 

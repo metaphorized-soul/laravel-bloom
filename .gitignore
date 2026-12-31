@@ -9,3 +9,10 @@ __pycache__/
 /coverage/
 /phpunit.xml
 /phpstan.neon
+
+/node_modules/
+*.sqlite
+*.sqlite-journal
+*.log
+*.rdb
+*.aof

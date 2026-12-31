@@ -1,4 +1,4 @@
-# ADR 2 — Portable indexing revised in BLOOM-002-R1
+# ADR 2 — Portable indexing revised in The package
 
 The original xxh64-double-v1 survives only in tests/Diagnostics and historical fixtures. It used two digests, coprime steps and bounded retries. Uniform marginal positions hid strong mask correlations. Reversing start and step direction preserves the same unordered arithmetic progression. With m possible starts and φ(m) permitted steps there are at most mφ(m) ordered choices, regardless of the original digests' entropy.
 

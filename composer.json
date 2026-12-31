@@ -1,6 +1,6 @@
 {
     "name": "sunnynath/laravel-bloom",
-    "description": "Standalone PHP Bloom filters with optional Laravel integration",
+    "description": "Portable standard, scalable and counting Bloom filters for PHP with optional Laravel, file, SQL, Redis and native RedisBloom storage",
     "type": "library",
     "license": "MIT",
     "authors": [
@@ -35,9 +35,23 @@
     "archive": {
         "exclude": [
             "/.build",
-            "/vendor",
             "/.cache",
-            "/composer.lock"
+            "/vendor",
+            "/composer.lock",
+            "/node_modules",
+            "/.github",
+            "/.gitignore",
+            "/.gitattributes",
+            "/.editorconfig",
+            "/AGENTS.md",
+            "/tests",
+            "/tools",
+            "/phpunit.xml.dist",
+            "/phpstan.neon.dist",
+            "/phpstan.laravel.neon",
+            "/docs/development",
+            "/.env*",
+            "/coverage"
         ]
     },
     "scripts": {
@@ -58,6 +72,7 @@
         "analyse:laravel": "phpstan analyse -c phpstan.laravel.neon -a .build/consumer-12/vendor/autoload.php --no-progress"
     },
     "suggest": {
+        "php-64bit": "Required for portable filter sizing, bit storage and hashing.",
         "ext-redis": "Optional Redis storage with PhpRedis 6.2 and a dedicated connection.",
         "predis/predis": "Optional Redis storage with the Predis 2.3 stream client.",
         "ext-pdo": "Required only for database storage with pdo_sqlite, pdo_mysql or pdo_pgsql.",
@@ -69,5 +84,13 @@
                 "SunnyNath\\Bloom\\Laravel\\Providers\\BloomServiceProvider"
             ]
         }
-    }
+    },
+    "keywords": [
+        "bloom-filter",
+        "php",
+        "laravel",
+        "redis",
+        "redisbloom",
+        "probabilistic"
+    ]
 }

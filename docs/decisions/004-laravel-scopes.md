@@ -1,6 +1,6 @@
 # ADR 4 — Optional Laravel adapter
 
-Accepted in BLOOM-005. Keep Laravel optional via Composer suggest and provider discovery metadata. No framework conflicts are imposed on standalone installations because the core can coexist with other Illuminate versions. The documented test matrix bounds the integration claims.
+Accepted in The package. Keep Laravel optional via Composer suggest and provider discovery metadata. No framework conflicts are imposed on standalone installations because the core can coexist with other Illuminate versions. The documented test matrix bounds the integration claims.
 
 Use one scoped manager to own configured stores and a non-caching facade to avoid retaining a previous scope. Application-level extension definitions survive resets. A separate adapter translates string names and checks optional contracts. Concrete drivers continue to own membership and lifecycle.
 

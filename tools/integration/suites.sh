@@ -8,6 +8,9 @@ consumer() {
  composer --working-dir=".build/consumer-$1" install --no-dev --no-progress --prefer-dist
  python3 tools/integration/audit.py ".build/consumer-$1" "$1"
  composer --working-dir=".build/consumer-$1" check-platform-reqs --no-dev
+ if [[ -f /tmp/bloom-dist.zip ]]; then
+  python3 tools/release/consumer.py /tmp/bloom-dist.zip "$1"
+ fi
 }
 preflight() { php tests/RedisBloom/preflight.php; }
 case "$1" in
@@ -121,6 +124,7 @@ case "$1" in
  for m in $majors; do
   consumer "$m"
   php tests/Laravel/run.php "$m"
+  if [[ -f /tmp/bloom-dist.zip && $m == 12 ]]; then php tests/Laravel/queue.php; fi
   php tools/integration/database.php "$m"
   python3 tests/Laravel/artisan.py "$m"
  done
