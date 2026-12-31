@@ -30,7 +30,7 @@ One guard serializes writers across every filter under its prefix. Separate pref
 
 ## Redis on shared hosting, VPS and managed services
 
-Use [the Redis configuration and recovery guide](../architecture/redis.md) before selecting this store. Shared hosting needs a reachable private primary, scripting and INFO permissions, plus PhpRedis or Composer-installed Predis. If those are unavailable, configure database storage explicitly for shared durable filters or file storage on one host with reliable local locking. Memory suits one process with disposable state.
+Use [the Redis configuration and recovery guide](../architecture/redis.md) before selecting this store. Shared hosting needs a reachable private primary, scripting and INFO permissions, plus a compatible maintained PhpRedis build. If those are unavailable, configure database storage explicitly for shared durable filters or file storage on one host with reliable local locking. Memory suits one process with disposable state.
 
 On a VPS or on premises, firewall the endpoint, restrict ACLs, use authenticated encrypted transport across hosts and provision a dedicated noeviction instance without TTLs. Budget for scripts, replacement copies, client buffers, fragmentation, replication and fork overhead. Benchmark the largest rebuild alongside production traffic before choosing limits. One scope shares one key and primary. Separate namespaces do not isolate memory pressure.
 

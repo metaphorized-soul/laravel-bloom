@@ -1,16 +1,12 @@
-# sunnynath/laravel-bloom
+# Laravel Bloom
 
-Skip unnecessary lookups when a value is definitely absent. This PHP library provides standard, scalable and counting Bloom filters with optional Laravel integration. Use memory, local files, SQL or Redis for portable filters, or opt into native RedisBloom.
+Use a Bloom filter to skip database lookups for keys that are definitely absent. A possible match still needs a database check. The library works in standalone PHP and Laravel.
 
 ## Installation
 
-The initial stable release is in preparation. After publication, install with
+The first stable release is in preparation. Follow the [local installation guide](docs/installation.md) to try it now.
 
-```sh
-composer require sunnynath/laravel-bloom
-```
-
-For the candidate, follow the [local installation guide](docs/installation.md). Use 64-bit PHP 8.2–8.5 with built-in xxh64 for portable filters. Laravel 10–13 is optional. Memory and file storage need neither PDO nor Redis.
+Use 64-bit PHP 8.2–8.5 with xxh64 for portable filters. Memory and file storage need neither PDO nor Redis.
 
 ## Quick start
 
@@ -32,11 +28,11 @@ if ($filter->mightContain('post-12')) {
 }
 ```
 
-**A positive is a reason to check the source of truth.** Trust a negative only for an intact generation populated through the required checkpoint. Missing data, corruption, an incomplete rebuild or an incorrect removal can invalidate that assumption. On errors consult the authoritative source. See [membership safety](docs/false-positives.md).
+**Only skip a lookup when the filter is intact and up to date.** If a read fails, a rebuild is incomplete or a removal was incorrect, check the database directly. See [membership safety](docs/false-positives.md).
 
 ## Laravel
 
-In a bootstrapped application, the provider registers the manager and facade. The default memory store lasts for the application scope.
+Use a security-maintained Laravel release for new applications. Laravel 10 and 11 are historical compatibility targets outside upstream security support. The default memory store lasts for one application scope.
 
 ```php
 use SunnyNath\Bloom\Laravel\Facades\Bloom;
@@ -61,10 +57,12 @@ Filter | When to use it | Trade-off
 
 Start with [standalone PHP](docs/standalone-php.md) for a local process. On [shared hosting](docs/shared-hosting.md), use private local files or SQLite. For concurrent requests, background workers, containers or cloud deployments, compare MySQL, MariaDB, PostgreSQL and dedicated Redis in the [driver matrix](docs/driver-selection.md). Ordinary Redis has a 2 MiB portable image ceiling. Check [capacity and memory](docs/capacity-planning.md) before allocating.
 
+For new Redis deployments, use a maintained, tested PhpRedis build. Predis 2.x is for historical compatibility only and has known advisories. Predis 3.x is unsupported.
+
 Clear, replacement and rebuild invalidate existing handles. Reopen explicitly. Changing a driver does not migrate data. Persistent counting retries need the original operation token and authoritative generation. The 32-operation window is finite. Never authorize removal from a positive lookup. See [recovery](docs/recovery.md) and [production deployment](docs/production.md).
 
 ## Project
 
-Browse the [documentation](docs/README.md), [compatibility policy](docs/upgrading.md) and [changelog](CHANGELOG.md). For a source checkout, run `composer install` and `composer check`. See [contributing](CONTRIBUTING.md) and [private security reporting](SECURITY.md).
+Browse the [documentation](docs/README.md), [compatibility policy](docs/upgrading.md) and [changelog](CHANGELOG.md). For a source checkout, run `composer install`, `composer test` and `composer check`. See [contributing](CONTRIBUTING.md) and [private security reporting](SECURITY.md).
 
 Released under the [MIT license](LICENSE).

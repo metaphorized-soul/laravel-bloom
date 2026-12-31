@@ -1,6 +1,6 @@
 # Laravel
 
-Install the package in the application. Composer discovery loads `SunnyNath\Bloom\Laravel\Providers\BloomServiceProvider`. When discovery is disabled register that class in the application's provider list (typically config/app.php on Laravel 10 or bootstrap/providers.php on newer skeletons). Import `SunnyNath\Bloom\Laravel\Facades\Bloom`. No global alias is necessary. Inject `SunnyNath\Bloom\Laravel\BloomManager` into services. Use [the facade example](../README.md#laravel) inside a booted application.
+Follow the [installation guide](installation.md) to choose a maintained framework version. Laravel 10 and 11 are covered for historical compatibility only. Composer discovery loads `SunnyNath\Bloom\Laravel\Providers\BloomServiceProvider`. When discovery is disabled register that class in the application's provider list (typically config/app.php on Laravel 10 or bootstrap/providers.php on newer skeletons). Import `SunnyNath\Bloom\Laravel\Facades\Bloom`. No global alias is necessary. Inject `SunnyNath\Bloom\Laravel\BloomManager` into services. Use [the facade example](../README.md#laravel) inside a booted application.
 
 Publish optional settings and rebuild the config cache after edits.
 

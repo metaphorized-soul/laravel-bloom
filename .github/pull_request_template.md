@@ -4,7 +4,7 @@ Explain the problem, affected drivers and observable behavior.
 
 ## Review
 
-- [ ] Tests and reproduction steps included
+- [ ] Reproduction steps, checks run and any skipped checks documented
 - [ ] Documentation and examples updated
 - [ ] PHP, Laravel and public API compatibility checked
 - [ ] Persistent format and migration impact assessed

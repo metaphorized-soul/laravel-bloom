@@ -2,7 +2,13 @@
 
 Use Composer 2 and PHP 8.2 or later in the PHP 8 series. The tested range is 8.2–8.5. Use 64-bit PHP and xxh64 for all portable filters. Standalone PHP needs no Laravel provider, framework helpers or Node build. Install PDO and its matching extension only for SQL, or a supported Redis client for Redis.
 
-After publication use `composer require sunnynath/laravel-bloom`. Before publication use a local copy of the source in a sibling directory called `laravel-bloom`. From a fresh consumer project with composer.json run
+For new Redis deployments, choose a maintained PhpRedis build tested with your PHP version. The integration suite exercised PhpRedis 6.3.0. Use a [dedicated connection](architecture/redis.md). Predis 2.x is a historical compatibility option with known security advisories. Predis 3.x is unsupported.
+
+Use a Laravel version that still receives [upstream security fixes](https://laravel.com/docs/13.x/releases). The Laravel 10 and 11 fixtures verify compatibility only.
+
+## Local checkout
+
+Place the source in a sibling directory called `laravel-bloom`. From a fresh consumer project with a `composer.json` file, run
 
 ```sh
 composer config repositories.bloom path ../laravel-bloom

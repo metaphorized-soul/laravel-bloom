@@ -99,7 +99,7 @@ Portable info reports bitmap bytes excluding metadata, usable bits, hash count, 
 Publish configuration with `php artisan vendor:publish --tag=bloom-config` if needed. Review [named store configuration](laravel-configuration.md) and refresh cached configuration after changes. Install only dependencies for selected stores.
 
 * For [database](database.md) configure PDO and a dedicated primary. Review the connection and table prefix, publish with `php artisan vendor:publish --tag=bloom-migrations`, inspect the forward-only migration, then run `php artisan migrate` during deployment. Without shell access provision once with DatabaseSchema::install as documented.
-* For [standard Redis](redis.md) configure a supported PhpRedis or Predis client on a dedicated primary with no eviction. For [native RedisBloom](redisbloom.md) configure the bloom_primary connection and verify command support. Keep namespaces isolated.
+* For [standard Redis](redis.md) configure a private PhpRedis connection to a dedicated primary with no eviction. For [native RedisBloom](redisbloom.md) configure the bloom_primary connection and verify command support. Keep namespaces isolated.
 
 ```sh
 php artisan bloom:doctor --driver=database --json

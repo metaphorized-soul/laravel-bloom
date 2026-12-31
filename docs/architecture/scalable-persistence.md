@@ -7,7 +7,7 @@ Choose a standard filter for a known size. Choose portable scaling for an uncert
 | Memory | Yes | One owner scope, lazy allocation |
 | File | Yes | Private local disk with cooperative locks |
 | Database | Yes | SQLite, PostgreSQL or InnoDB MySQL and MariaDB primary |
-| Redis | Yes | Dedicated Predis 2 or PhpRedis connection to one primary |
+| Redis | Yes | Dedicated PhpRedis connection to one primary |
 | RedisBloom | No | Its native EXPANSION and NONSCALING policies remain separate |
 
 ## Deploy and reopen

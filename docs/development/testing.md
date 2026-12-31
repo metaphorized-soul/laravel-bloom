@@ -6,21 +6,21 @@ Use composer validate --strict, composer test (or composer test:unit), composer 
 
 composer check also runs php -n tests/standalone.php with a source-only autoloader. It exercises sizing, encoding, indexing and real standalone membership without Composer dependencies. PHPUnit reads [frozen vectors](../architecture/test-vectors.md) directly, including in CI. Python is optional for independent review.
 
-Run php -n tests/Diagnostics/study.php baseline, study or bench separately for R1 comparisons. The full study runs 400 trials with 20,000 probes each and may take several minutes. Keep these diagnostics outside CI. See [fixture verification](../architecture/test-vectors.md) for independent checks.
+Run php -n tests/Diagnostics/study.php baseline, study or bench separately for hash profile comparisons. The full study runs 400 trials with 20,000 probes each and may take several minutes. Keep these diagnostics outside CI. See [fixture verification](../architecture/test-vectors.md) for independent checks.
 
-## BLOOM-003 diagnostics
+## Bitmap accuracy and performance
 
-Run php -n tests/Diagnostics/accuracy.php to recheck all inserted values and 200000 disjoint probes per capacity against the four R1 counts. Run php -n tests/Diagnostics/packed.php for three-trial medians. Columns are capacity, bits, expected bytes, actual bytes, build ms, live byte delta, insertion peak delta, inserts/s, present/s, unseen/s, batch inserts/s, 10000 sets in ms, checked count read in ns and snapshot copy bytes. The final line times 100 long strings.
+Run php -n tests/Diagnostics/accuracy.php to recheck all inserted values and 200000 disjoint probes per capacity against the four frozen counts. Run php -n tests/Diagnostics/packed.php for three-trial medians. Columns are capacity, bits, expected bytes, actual bytes, build ms, live byte delta, insertion peak delta, inserts/s, present/s, unseen/s, batch inserts/s, 10000 sets in ms, checked count read in ns and snapshot copy bytes. The final line times 100 long strings.
 
-In the optional Python xxhash environment run python tests/reference_binary.py to check binary-v1.json. Its --write flag regenerates only the new binary vectors. Python combines the R1 subset model with integer masks, big-endian output and exact combinations. PHPUnit directly checks these fixtures on every CI runtime.
+In the optional Python xxhash environment run python tests/reference_binary.py to check binary-v1.json. Its --write flag regenerates only the new binary vectors. Python combines the subset sampling model with integer masks, big-endian output and exact combinations. PHPUnit directly checks these fixtures on every CI runtime.
 
-## BLOOM-004
+## Memory store contracts
 
 composer test:contract runs the shared FilterStoreContract through MemoryStoreContractTest. Implement store() with a fresh isolated scope when adding a driver. Test optional lifecycle capabilities separately. composer test and composer check include both Contract and Unit suites. The standalone smoke check opens a named filter without vendor autoloading.
 
 Run php -n tests/Diagnostics/memory_accuracy.php for the creator, opened and rebuilt paths alongside accuracy.php. Run php -n tests/Diagnostics/memory_store.php for five-trial medians. Columns are capacity, payload, direct and store create ms, live deltas, 1000 open and compatible resolution times in ms, retained handle bytes, clear and rebuild ms, reserved and incremental peak bytes, delete ms, then direct and handle rates for add, positive, negative and duplicate batch operations. It inspects private payloads by reflection only for weak-reference reclamation checks.
 
-## Future contract suite
+## Driver failure scenarios
 
 Run the same lifecycle and ordered batch cases against every driver, gating optional operations on advertised flags. After acknowledged inserts probe all inserted values on the same healthy generation, including after restart for persistent drivers. Estimate false positives with deterministic disjoint samples at specified loads and a precomputed binomial tolerance. Never require all unseen probes to be absent.
 
@@ -40,9 +40,9 @@ composer test:laravel -- 12
 composer analyse:laravel
 ```
 
-Repeat preparation, installation and `php tests/Laravel/run.php 12` with 10, 11 or 13 substituted for 12 on a [compatible runtime](../architecture/compatibility.md). The analysis script uses 12. For another major use `php vendor/bin/phpstan analyse -c phpstan.laravel.neon -a .build/consumer-13/vendor/autoload.php --no-progress` after installing that consumer. The runner exercises real Artisan discovery, publishing, cache builds and fresh boots. Do not point it at a production application.
+Repeat preparation, installation and `php tests/Laravel/run.php 12` with 13 substituted for 12 on a [compatible runtime](../architecture/compatibility.md). Use the isolated integration runner for the frozen Laravel 10 and 11 graphs with known advisories. The analysis script uses 12. For another major use `php vendor/bin/phpstan analyse -c phpstan.laravel.neon -a .build/consumer-13/vendor/autoload.php --no-progress` after installing that consumer. The runner exercises real Artisan discovery, publishing, cache builds and fresh boots. Do not point it at a production application.
 
-## BLOOM-006
+## Filesystem integrity and concurrency
 
 Run composer check, then python tests/reference_file.py and python tests/file_process.py. Pass a PHP executable as the last argument to select a runtime. Python 3.13 launches independent PHP workers with bounded file barriers, kills selected workers and removes only its disposable directory. tests/File/worker.php intercepts unqualified file functions in its own test process. Production has no fault toggles. Run the Laravel consumer commands above for cached A/B/C persistence as well as prior coverage.
 
@@ -57,13 +57,13 @@ php -n -d memory_limit=32M -d disable_functions=exec,system,passthru,shell_exec,
 
 The cost script counts bytes requested via fread and fwrite. Lock100 includes open, validation, locking and close. File sizes exclude allocation rounding. Tests use dedicated random scopes in .build. Retire disposable scopes only when test processes have stopped.
 
-## BLOOM-006-R1
+## File publication and recovery costs
 
 Run python tests/reference_pages.py and python tests/file_process.py from the project root. The latter runs independent processes with real kills at test-only barriers plus separate fault returns and exceptions. Never use optimized Python mode because assertions check observed results. Reopen checks compare every selected byte against the direct filter. Run php -n -d memory_limit=16M tests/File/memory.php and repeat with 32M, 64M and -1. Each invocation creates an isolated scope and deletes its filter.
 
-After preparing the Laravel 12 consumer, run php tests/File/cost.php while that disposable application is idle. Five trials use fresh scopes. The facade trial reuses the resolved manager, scoped drops scoped bindings before measurement. recover leaves a truncated pending file before reopening. Counters cover only the PHP file driver. Full scans count complete payload equivalents in pages. Reproduce baseline using this diagnostic with the previous BLOOM-006 source and matching consumer. The baseline verify row uses the old full open.
+After preparing the Laravel 12 consumer, run php tests/File/cost.php while that disposable application is idle. Five trials use fresh scopes. The facade trial reuses the resolved manager, scoped drops scoped bindings before measurement. recover leaves a truncated pending file before reopening. Counters cover only the PHP file driver. Full scans count complete payload equivalents in pages. Reproduce baseline using this diagnostic with the original filesystem implementation and matching consumer. The baseline verify row uses the old full open.
 
-## BLOOM-007
+## Database integration
 
 Run composer test with pdo_sqlite. From the repository root use the following commands with PHP CLI and Python 3. The process suite requires child processes and the reference requires Python xxhash. Use a fresh alphanumeric label in place of run123 for each three-stage comparison.
 
@@ -77,11 +77,11 @@ python tests/Database/reference.py run123
 php tests/Database/cost.php
 ```
 
-The first two use real SQLite files by default. To test a server set BLOOM_TEST_DSN, BLOOM_TEST_USER and BLOOM_TEST_PASSWORD only for those two commands. Use an isolated empty disposable database exclusively. Tests create random table prefixes and intentionally alter test storage engines on MySQL and MariaDB. Destroy the disposable instance afterwards. See .github/workflows/database.yml for service setup. Do not use production credentials.
+The first two use real SQLite files by default. To test a server set BLOOM_TEST_DSN, BLOOM_TEST_USER and BLOOM_TEST_PASSWORD only for those two commands. Use an isolated empty disposable database exclusively. Tests create random table prefixes and intentionally alter test storage engines on MySQL and MariaDB. Destroy the disposable instance afterwards. See the [integration runner](../../tools/integration/README.md) for service setup. Do not use production credentials.
 
 The process harness uses test-only PDO instrumentation, file barriers, timeouts, independent readers and writers, real process kills, and explicit exceptions before and after commit. The benchmark records five samples per operation and 25 per lookup path. SQL and BLOB counters refer only to database statements. A zero in another driver’s SQL column says nothing about physical I/O. Diagnostic databases and filesystem images remain in ignored .build for review. See the [installation guide](../architecture/database.md) and the existing Laravel consumer commands above.
 
-## BLOOM-007-R2
+## SQLite encoding compatibility
 
 Run these from the project root. The first command uses Python 3.10+ and its standard library alone. It checks the original and corrected projections against vectors.json without requiring a database server or any previous run. The PHP scripts require Composer autoload and pdo_sqlite.
 
@@ -95,7 +95,7 @@ php -d memory_limit=12M tests/Database/bounded.php UTF-16be
 
 The PHP encoding test creates files under .build, checks the persisted encoding, imports unmodified database-v1 vectors, reopens them and compares mutations and multi-page images to StandardBloomFilter. The operation samples count SQL statements excluding transaction control and count logical pages. Timings from a single run are diagnostic.
 
-## BLOOM-007-R1
+## Database resource limits and recovery
 
 Use php -d memory_limit=12M tests/Database/bounded.php for the SQLite malformed-value subprocess. Run python tests/Database/reference.py with Python xxhash to verify vectors.json without a PHP run. Add a run label to check the original full accuracy images too. The engine command includes retries.php. Process tests include four synchronized writers on one name, different names and separate prefixes. The cost command uses the same disposable DSN environment as the server tests when set. Unset those variables for memory, file and SQLite comparisons.
 
@@ -120,11 +120,13 @@ With the Laravel 12 consumer installed and its config cache cleared, php tests/L
 
 ## Standard Redis integration
 
-Use an empty disposable loopback primary only. The failure suite creates a temporary ACL user and disconnects a test client. Supply BLOOM_REDIS_PORT and optionally BLOOM_REDIS_TEST_PASSWORD. Use PHP with PhpRedis 6.2 and pdo_sqlite, Python with xxhash and Predis 2.3. For example in a POSIX shell with a private server listening on 6380 run
+Use an empty disposable loopback primary only. The failure suite creates a temporary ACL user and disconnects a test client. Supply BLOOM_REDIS_PORT and optionally BLOOM_REDIS_TEST_PASSWORD. Use PHP with a tested PhpRedis build and pdo_sqlite, and Python with xxhash. The Predis 2.3 fixture has known advisories. Install it only for isolated compatibility tests with synthetic data. For example in Bash with a private server listening on 6380 run
 
 ```sh
 mkdir -p .build/redis8
-composer --working-dir=.build/redis8 require 'predis/predis:2.3.*' --no-interaction --no-plugins --no-scripts
+cp tools/integration/predis/composer.{json,lock} .build/redis8/
+composer --working-dir=.build/redis8 install --no-dev --no-interaction --no-plugins --no-scripts
+python tools/integration/audit.py .build/redis8 predis
 export BLOOM_REDIS_AUTOLOAD="$PWD/.build/redis8/vendor/autoload.php"
 export BLOOM_REDIS_PORT=6380
 php tests/Redis/engine.php
@@ -143,7 +145,7 @@ php tests/Redis/laravel.php 12 predis
 php tests/Redis/laravel.php 12 phpredis
 ```
 
-Prepare the corresponding Laravel consumer first for the last two commands. Substitute 10, 11 or 13 for the other consumers. Run tests/Redis/eviction.php only on a separate empty private server configured with 32 MiB maxmemory and volatile-ttl, with BLOOM_REDIS_EVICTION_TEST=private. It deliberately creates memory pressure. Never run these tests on a shared endpoint. See the Redis workflow for the Linux job.
+Prepare the corresponding Laravel consumer first for the last two commands. Substitute 10, 11 or 13 for the other consumers. Run tests/Redis/eviction.php only on a separate empty private server configured with 32 MiB maxmemory and volatile-ttl, with BLOOM_REDIS_EVICTION_TEST=private. It deliberately creates memory pressure. Never run these tests on a shared endpoint. See the [Linux runner](../../tools/integration/README.md) for service isolation.
 
 ## Native RedisBloom
 
@@ -164,7 +166,7 @@ php tests/RedisBloom/accuracy.php
 php tests/RedisBloom/cost.php
 ```
 
-Prepare the matching disposable Laravel consumers first. The native workflow pairs PHP 8.2–8.5 with Laravel 10–13. The preflight records sanitized INFO and runs actual commands, including binary membership, fixed saturation and expansion. The process harness separates Predis faults from native-extension and mixed concurrency. For the much longer two-seed study use php tests/RedisBloom/accuracy.php --full. The maximum load exceeds three million submissions. Run on dedicated infrastructure. Use php tests/RedisBloom/cost.php --portable to measure just the comparison drivers. Measure command counters only without competing traffic.
+Prepare the matching disposable Laravel consumers first. The integration matrix pairs PHP 8.2–8.5 with Laravel 10–13. The preflight records sanitized INFO and runs actual commands, including binary membership, fixed saturation and expansion. The process harness separates Predis faults from native-extension and mixed concurrency. For the much longer two-seed study use php tests/RedisBloom/accuracy.php --full. The maximum load exceeds three million submissions. Run on dedicated infrastructure. Use php tests/RedisBloom/cost.php --portable to measure just the comparison drivers. Measure command counters only without competing traffic.
 
 ### Disposable Linux run
 
@@ -176,7 +178,7 @@ bash tests/RedisBloom/run.sh
 bash tests/RedisBloom/run.sh --full
 ```
 
-The runner uses random loopback ports and temporary authentication. Keep it on disposable infrastructure. The ownership suite temporarily creates one scope-limited ACL user. The eviction suite requires a fresh 32 MiB volatile-ttl instance and explicit private opt-in. The normal server runs with persistence disabled. Discard all test data after the run. For additional RESP3 diagnostics install redis==6.4.0 in a Python virtual environment and run tests/RedisBloom/protocol.py against the private positive service with the same environment. The native GitHub workflow runs this check and saves diagnostics. Manual dispatch selects the extended study. The PHP package requires neither Python nor Docker.
+The runner uses random loopback ports and temporary authentication. Keep it on disposable infrastructure. The ownership suite temporarily creates one scope-limited ACL user. The eviction suite requires a fresh 32 MiB volatile-ttl instance and explicit private opt-in. The normal server runs with persistence disabled. Discard all test data after the run. For additional RESP3 diagnostics install redis==6.4.0 in a Python virtual environment and run tests/RedisBloom/protocol.py against the private positive service with the same environment. Use the integration runner’s `--full-accuracy` option for the extended study. The PHP package requires neither Python nor Docker.
 
 ### Accuracy interpretation
 

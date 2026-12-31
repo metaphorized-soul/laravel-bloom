@@ -8,7 +8,7 @@ One hash per scope permits a single final multi-field command for each publicati
 
 ## Standalone PHP
 
-Use a dedicated client whose connection you own. For Predis install `composer require 'predis/predis:2.3.*'`. For PhpRedis install a PHP-matched ext-redis 6.2 build. Set host, port, TLS, authentication and timeouts for your environment. This example assumes a private unauthenticated local development primary on port 6379.
+Use a dedicated client whose connection you own. Install a maintained PhpRedis build tested with your PHP version. Predis 2.x is retained for historical compatibility only. Known advisories affect the 2.3 fixture. Predis 3.x is unsupported. Set host, port, TLS, authentication and timeouts for your environment. This example assumes a private unauthenticated local development primary on port 6379.
 
 ```php
 <?php
@@ -20,7 +20,9 @@ use SunnyNath\Bloom\Drivers\Redis\RedisConnection;
 use SunnyNath\Bloom\Drivers\Redis\RedisStore;
 use SunnyNath\Bloom\Drivers\Redis\RedisStoreOptions;
 
-$client = new Predis\Client(['host' => '127.0.0.1', 'port' => 6379]);
+$client = new Redis();
+$client->connect('127.0.0.1', 6379, 2.0);
+$client->setOption(Redis::OPT_MAX_RETRIES, 0);
 $connection = new RedisConnection($client);
 $store = new RedisStore($connection, new RedisStoreOptions(namespace: 'example'));
 $name = new FilterName('users');
@@ -44,22 +46,15 @@ $filter = $store->open($name);
 $store->delete($name);
 ```
 
-Alternatively, inject a connected PhpRedis client directly.
-
-```php
-$client = new Redis();
-$client->connect('127.0.0.1', 6379, 2.0);
-$client->setOption(Redis::OPT_MAX_RETRIES, 0);
-$store = new SunnyNath\Bloom\Drivers\Redis\RedisStore($client);
-```
+You can also pass the connected client directly to `new RedisStore($client)`.
 
 ## Clients and Laravel
 
 Use a new, nonpersistent, dedicated connection on the intended logical database. Never share it with a pipeline, subscription, WATCH, transaction, concurrent coroutine or tenant. Do not change its selected database, prefix or other settings while handles exist. Never route through a replaying proxy. The driver does not select a database or change client options. It clears the native client's last error before each raw command.
 
-PhpRedis requires atomic mode, zero max retries, no serialization and no compression. Predis uses its 2.x standalone StreamConnection and executeRaw. The development version was 2.3.0. Predis 3, aggregate routing and custom retry connections are unsupported. Raw dispatch bypasses automatic key processing. The adapter reads the prefix and prepends it once. Client prefixes may contain up to 128 ASCII letters, digits, dots, colons, underscores or hyphens. Changing prefix changes physical identity and scope checksums. Do not rename keys directly.
+PhpRedis requires atomic mode, zero max retries, no serialization and no compression. Predis uses its 2.x standalone StreamConnection and executeRaw. Aggregate routing and custom retry connections are unsupported. Raw dispatch bypasses automatic key processing. The adapter reads the prefix and prepends it once. Client prefixes may contain up to 128 ASCII letters, digits, dots, colons, underscores or hyphens. Changing prefix changes physical identity and scope checksums. Do not rename keys directly.
 
-Laravel resolves the Redis factory only when a configured Redis store is requested. Configure a dedicated named connection in database.redis, with client predis or phpredis. Keep credentials in the application connection. Add the following entry to an existing explicit bloom.drivers map, or edit the shipped redis entry. Repeat under a different configured name with another namespace for independent data.
+Laravel resolves the Redis factory only when a configured Redis store is requested. Configure a dedicated named connection in database.redis, using the phpredis client. Keep credentials in the application connection. Add the following entry to an existing explicit bloom.drivers map, or edit the shipped redis entry. Repeat under a different configured name with another namespace for independent data.
 
 ```php
 'redis' => [
@@ -80,7 +75,7 @@ $dedicated = app('redis')->connection('bloom_primary')->client();
 $dedicated->setOption(\Redis::OPT_MAX_RETRIES, 0);
 ```
 
-Use the concrete Predis 2 StreamConnection. Transport subclasses, replaying proxies, custom client retry layers and aggregate connections are outside support. The adapter cannot detect every application wrapper, WATCH state, subscription or pending Predis transaction. PhpRedis exposes MULTI and pipeline mode, which are refused. Use a private client from initialization through disposal. Never reconfigure or concurrently share it.
+Legacy Predis applications require the concrete 2.x StreamConnection. Transport subclasses, replaying proxies, custom client retry layers and aggregate connections are outside support. The adapter cannot detect every application wrapper, WATCH state, subscription or pending Predis transaction. PhpRedis exposes MULTI and pipeline mode, which are refused. Use a private client from initialization through disposal. Never reconfigure or concurrently share it.
 
 After failure in a Laravel worker, discard all affected handles. Purge the named connection with app('redis')->purge('bloom_primary') and reset the application scope at the worker boundary. Reapply the dedicated connection setup above before resolving Bloom again on Laravel 10 and 11. On Laravel 12 and 13 use max_retries set to 0 in the dedicated connection configuration. Confirm the application checkpoint before resuming reads. The package does not change global connection options.
 
@@ -97,7 +92,7 @@ The shipped connection name is default. Use it only if specifically dedicated an
 
 ## redis-v1 format
 
-The key is clientPrefix + prefix + `:{` + lowercase SHA-256 of prefix, one NUL and namespace + `}:filters`. Package prefix is 1â€“48 and namespace 1â€“128 ASCII letters, digits, underscores or hyphens. FilterName enforces its existing 1â€“64 character alphabet. Names and namespaces are case-sensitive. The key contains a controlled hash tag. Prefix and namespace are trusted configuration.
+The key is clientPrefix + prefix + `:{` + lowercase SHA-256 of prefix, one NUL and namespace + `}:filters`. Package prefix is 1–48 and namespace 1–128 ASCII letters, digits, underscores or hyphens. FilterName enforces its existing 1–64 character alphabet. Names and namespaces are case-sensitive. The key contains a controlled hash tag. Prefix and namespace are trusted configuration.
 
 The hash has these fields, with canonical decimal indices starting at zero.
 
@@ -147,7 +142,7 @@ Use RedisStore::verify(name) for full page lengths, padding and checksums on one
 
 For new names both create and getOrCreate require structural integrity and check each proposed page for absence, including empty values. The script checks quota and slot availability and builds the new image privately before its sole HSET. A damaged destination is never cleaned up automatically. Existing compatible handles still use lightweight open checks. No format change or migration is required.
 
-A full scope holds at most 128 Ã— 512 pages, 256 MiB of logical payload plus metadata, seals and Redis overhead. Structural verification and new-name creation can inspect 65,536 existing page identities in one script, with up to 512 destination checks. No unbounded key scans or per-page network requests. A full scope can block other users of the primary. Partition busy independent workloads and schedule diagnostics outside peak traffic.
+A full scope holds at most 128 × 512 pages, 256 MiB of logical payload plus metadata, seals and Redis overhead. Structural verification and new-name creation can inspect 65,536 existing page identities in one script, with up to 512 destination checks. No unbounded key scans or per-page network requests. A full scope can block other users of the primary. Partition busy independent workloads and schedule diagnostics outside peak traffic.
 
 ## Expiration and eviction
 

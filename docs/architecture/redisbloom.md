@@ -1,6 +1,6 @@
 # Native RedisBloom
 
-The optional redisbloom driver has been exercised against a standalone Linux Redis 8.2.3 primary running Bloom 8.2.8. Independent review is pending. The tested clients were PhpRedis 6.2.0 and Predis 2.3.0 over RESP2 on Windows PHP 8.4.15, both standalone and through Laravel 10–13. A separate Redis 8.2.3 instance without Bloom and a prior Memurai endpoint refused the driver. A version string cannot identify these capabilities. Other module builds, managed installations and Cluster have no positive result here.
+The optional redisbloom driver has been exercised against a standalone Linux Redis 8.2.3 primary running Bloom 8.2.8. Historical tests used PhpRedis 6.2.0 and Predis 2.3.0 over RESP2 on Windows PHP 8.4.15, both standalone and through Laravel 10–13. A separate Redis 8.2.3 instance without Bloom and a prior Memurai endpoint refused the driver. A version string cannot identify these capabilities. Other module builds, managed installations and Cluster have no positive result here.
 
 The store uses the existing FilterStore, Filter, FilterDiscovery, ClearFilter, DeleteFilter and RebuildFilter contracts. The optional nativeInfo method reports server counters. No portable sizing, storage statistics or bitset algorithms are involved. The standard redis store still uses redis-v1. Both use the same binary transport and neither can switch to the other automatically.
 
@@ -18,11 +18,12 @@ All seven script keys are declared explicitly. The common package prefix and nam
 
 ## Standalone and Laravel clients
 
-Use a private nonpersistent connection with no serialization, compression or automatic retries. Install PhpRedis 6.2 or require predis/predis 2.3 in the application. Use the concrete Predis stream transport. Use RESP2 on the dedicated connection. Redis scripts consume RESP2 command replies by default, normalize integers and nested errors, and return flat strings. A separate redis-py RESP3 diagnostic observed Boolean flags and nested errors. It does not establish PHP RESP3 compatibility. Automatic prefixes are validated and applied once. Do not share WATCH, transactions, subscriptions, pipelines, coroutines or tenant context. Never change the selected database or endpoint under live handles. The adapter cannot detect all such changes or third-party replay.
+Use a private nonpersistent connection with no serialization, compression or automatic retries. Use a maintained, tested PhpRedis build. Predis 2.x stream connections are for historical compatibility only. The 2.3 fixture has known advisories. Predis 3.x is unsupported. Use RESP2 on the dedicated connection. Redis scripts consume RESP2 command replies by default, normalize integers and nested errors, and return flat strings. A separate redis-py RESP3 diagnostic observed Boolean flags and nested errors. It does not establish PHP RESP3 compatibility. Automatic prefixes are validated and applied once. Do not share WATCH, transactions, subscriptions, pipelines, coroutines or tenant context. Never change the selected database or endpoint under live handles. The adapter cannot detect all such changes or third-party replay.
 
-Choose one connection in the following example.
+This PhpRedis example creates, rebuilds and deletes a filter on a disposable local RedisBloom instance. Run it from the project root.
 
 ```php
+<?php
 require 'vendor/autoload.php';
 
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
@@ -31,13 +32,9 @@ use SunnyNath\Bloom\Core\ValueObjects\FilterOptions;
 use SunnyNath\Bloom\Drivers\RedisBloom\RedisBloomStore;
 use SunnyNath\Bloom\Drivers\RedisBloom\RedisBloomStoreOptions;
 
-if (extension_loaded('redis')) {
-    $client = new Redis();
-    $client->connect('127.0.0.1', 6379, 3);
-    $client->setOption(Redis::OPT_MAX_RETRIES, 0);
-} else {
-    $client = new Predis\Client(['host' => '127.0.0.1', 'port' => 6379]);
-}
+$client = new Redis();
+$client->connect('127.0.0.1', 6379, 3);
+$client->setOption(Redis::OPT_MAX_RETRIES, 0);
 
 try {
     $store = new RedisBloomStore($client, new RedisBloomStoreOptions(

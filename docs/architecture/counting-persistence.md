@@ -4,7 +4,7 @@ Choose a standard filter for compact add-only membership. Choose portable scalab
 
 ## Installation and placement
 
-Install the same Composer package and use its autoloader. The portable core needs 64-bit PHP 8.2 or later. File needs no service. SQL needs a supported PDO driver. Ordinary Redis needs standalone Redis and a supported PhpRedis or Predis client. Native RedisBloom refuses counting. No new Laravel keys, SQL columns or DDL updates are required. Existing database-v1 installations use their current tables unchanged. New installations run DatabaseSchema::install once from a maintenance process with an idle dedicated PDO connection or use the existing [migration](database.md). Use InnoDB for every MySQL or MariaDB table. Never auto-install in a request.
+Install the same Composer package and use its autoloader. The portable core needs 64-bit PHP 8.2 or later. File needs no service. SQL needs a supported PDO driver. Ordinary Redis needs standalone Redis and a maintained PhpRedis client. Native RedisBloom refuses counting. No new Laravel keys, SQL columns or DDL updates are required. Existing database-v1 installations use their current tables unchanged. New installations run DatabaseSchema::install once from a maintenance process with an idle dedicated PDO connection or use the existing [migration](database.md). Use InnoDB for every MySQL or MariaDB table. Never auto-install in a request.
 
 | Placement | Setup | Commit boundary |
 |---|---|---|

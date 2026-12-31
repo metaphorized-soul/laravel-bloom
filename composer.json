@@ -73,10 +73,10 @@
     },
     "suggest": {
         "php-64bit": "Required for portable filter sizing, bit storage and hashing.",
-        "ext-redis": "Optional Redis storage with PhpRedis 6.2 and a dedicated connection.",
-        "predis/predis": "Optional Redis storage with the Predis 2.3 stream client.",
+        "ext-redis": "Preferred Redis client. Use a maintained, tested PhpRedis build with a dedicated connection.",
+        "predis/predis": "Historical Predis 2.x compatibility only. Known advisories affect 2.3. Use PhpRedis for new deployments.",
         "ext-pdo": "Required only for database storage with pdo_sqlite, pdo_mysql or pdo_pgsql.",
-        "laravel/framework": "Enables the optional provider, facade and scoped manager (Laravel 10–13 targets)."
+        "laravel/framework": "Optional provider, facade and scoped manager for Laravel 12–13. Laravel 10–11 are historical compatibility targets."
     },
     "extra": {
         "laravel": {
