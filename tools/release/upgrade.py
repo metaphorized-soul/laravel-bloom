@@ -5,7 +5,7 @@ import io,zipfile,shutil,subprocess as sp,sys
 with TemporaryDirectory() as tmp:
     root=Path(tmp)
     old=root/'prior'
-    with zipfile.ZipFile(io.BytesIO(sp.check_output(['git','archive','--format=zip','c0adcc2','src']))) as z:
+    with zipfile.ZipFile(io.BytesIO(sp.check_output(['git','archive','--format=zip','c0adcc2f91847d35d370e45c2ff2273834a57a79','src']))) as z:
         z.extractall(old)
     data=root/'state'
     data.mkdir()

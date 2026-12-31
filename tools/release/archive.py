@@ -15,6 +15,9 @@ def verify(kind,path):
         assert len(names)==len(set(n.casefold() for n in names))
         manifest={}
         for name in names:
+            mode=z.getinfo(name).external_attr >> 16
+            assert mode & 0o170000 in (0,0o100000,0o040000)
+            if not name.endswith('/'):assert not mode & 0o111
             p=PurePosixPath(name)
             assert not p.is_absolute() and '..' not in p.parts and ':' not in name and '\\' not in name
             if name.endswith('/'):continue
@@ -54,7 +57,10 @@ with tempfile.TemporaryDirectory() as tmp:
         return git('mktree','-z',data=b''.join(lines))
     tree_id=build(tree).decode()
     a=Path(tmp)/'git.zip'
-    git('archive','--format=zip','--output='+str(a),tree_id)
+    if sp.check_output(['git','status','--porcelain']):
+        git('archive','--format=zip','--output='+str(a),tree_id)
+    else:
+        sp.run(['git','archive','--format=zip','--output='+str(a),'HEAD'],check=True)
     g=verify('git',a)
     # Composer should see a plain library directory without repository metadata.
     (work/'.git').rename(Path(tmp)/'snapshot.git')

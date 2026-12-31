@@ -9,6 +9,10 @@ with zipfile.ZipFile(archive) as z:
     meta=json.loads(z.read('composer.json'))
 assert meta['name']==name and 'version' not in meta
 meta.update(version='dev-local',dist=dict(type='zip',url=archive.as_uri(),shasum=hashlib.sha1(archive.read_bytes()).hexdigest()))
+fresh=sys.argv[3:]==['--fresh']
+if fresh:
+    assert major in ('standalone','12','13')
+    meta['version']='1.0.0'
 composer=shutil.which('composer')
 def run(*cmd,env=None):
     return sp.run(cmd,cwd=app,env=env,check=True)
@@ -18,7 +22,18 @@ def examples(page,kind='php'):
     return re.findall(r'^\x60{3}'+kind+r'\n(.*?)^\x60{3}',(pkg/page).read_text(encoding='utf8'),re.M|re.S)
 with tempfile.TemporaryDirectory() as tmp:
     app=Path(tmp)
-    if len(sys.argv)==2:
+    if fresh:
+        root={'name':'local/release-check','repositories':[{'type':'package','package':meta}],'require':{name:'^1.0'}}
+        if major!='standalone':
+            root['require']['laravel/framework']='^'+major+'.0'
+            root['autoload']={'psr-4':{'App\\':'app/'}}
+            for folder in ['app','bootstrap/cache','config','storage/framework/views','storage/logs','routes']:
+                (app/folder).mkdir(parents=True)
+            for src,dest in [('app.php','bootstrap/app.php'),('config.php','config/app.php'),('artisan.php','artisan')]:
+                shutil.copyfile(Path('tests/Laravel')/src,app/dest)
+        (app/'composer.json').write_text(json.dumps(root))
+        assert not (app/'composer.lock').exists()
+    elif len(sys.argv)==2:
         root={'name':'local/release-check','repositories':[{'type':'package','package':meta},{'packagist.org':False}],'require':{name:'dev-local'}}
         (app/'composer.json').write_text(json.dumps(root))
     else:
@@ -38,6 +53,12 @@ with tempfile.TemporaryDirectory() as tmp:
         lock['packages'][local]=meta
         (app/'composer.lock').write_text(json.dumps(lock))
     run(composer,'install','--no-dev','--no-scripts','--no-plugins','--prefer-dist','--no-progress','--no-interaction')
+    if fresh:
+        versions={p['name']:p['version'] for p in json.loads((app/'composer.lock').read_bytes())['packages']}
+        assert versions[name]=='1.0.0' and 'phpunit/phpunit' not in versions
+        if major=='standalone':assert len(versions)==1
+        run(composer,'audit','--locked','--no-interaction')
+        print('RESOLVED',json.dumps(dict(root=root,versions=versions)),flush=True)
     pkg=app/'vendor'/name
     assert pkg.resolve()==pkg and not (pkg/'tests').exists()
     with zipfile.ZipFile(archive) as z:
@@ -76,6 +97,12 @@ with tempfile.TemporaryDirectory() as tmp:
         boot=r"""require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();"""
         php(boot+laravel+'if(!$possible)throw new Exception;')
         run('php','artisan','list','bloom')
+        if fresh:
+            run('php','artisan','vendor:publish','--tag=bloom-config')
+            assert (app/'config/bloom.php').read_bytes()==(pkg/'config/bloom.php').read_bytes()
+            run('php','artisan','config:cache')
+            php(boot+laravel+'if(!$possible)throw new Exception;')
+            run('php','artisan','config:clear')
         run('php','artisan','vendor:publish','--tag=bloom-migrations')
         migration,=(app/'database/migrations').glob('*bloom*.php')
         assert migration.read_bytes()==(pkg/'database/migrations'/migration.name).read_bytes()

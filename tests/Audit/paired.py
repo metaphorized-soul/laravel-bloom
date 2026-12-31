@@ -8,7 +8,7 @@ if '--parallel' not in sys.argv:print('round,version,type,op,i,total_ns,peak,tim
 with TemporaryDirectory() as tmp:
     for version in ('014','015'):
         files=json.loads((base/('baseline.json' if version=='014' else 'source.json')).read_text())
-        blob=io.BytesIO(sp.check_output(['git','archive','--format=zip','8b42e4c','src'])) if version=='014' else base/'BLOOM-015-review.zip'
+        blob=io.BytesIO(sp.check_output(['git','archive','--format=zip','8b42e4cd6ecb0e1c1ecc644664c22a76bb3f0b5c','src'])) if version=='014' else base/'BLOOM-015-review.zip'
         with zipfile.ZipFile(blob) as z:
             for name,h in files.items():
                 if name.startswith('src/'):

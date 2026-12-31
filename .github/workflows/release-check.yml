@@ -6,6 +6,10 @@ on:
         description: Candidate version to verify locally without publishing
         required: true
         type: string
+      expected_sha:
+        description: Optional full commit SHA to require
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -23,17 +27,48 @@ jobs:
           extensions: pdo_sqlite, zip
           tools: composer:v2
           coverage: none
-      - name: Check candidate input
+      - name: Bind candidate label to checkout
         env:
+          EXPECTED: ${{ inputs.expected_sha }}
           CANDIDATE: ${{ inputs.candidate }}
-        run: '[[ "$CANDIDATE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          [[ "$sha" == "$GITHUB_SHA" ]]
+          [[ -z "$EXPECTED" || "$EXPECTED" == "$sha" ]]
+          [[ "$CANDIDATE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git cat-file -e 8b42e4cd6ecb0e1c1ecc644664c22a76bb3f0b5c^{commit}
+          git cat-file -e c0adcc2f91847d35d370e45c2ff2273834a57a79^{commit}
+          mkdir -p .build/dist
+          printf 'Candidate label %s (tag unverified) ref %s commit %s\n' "$CANDIDATE" "$GITHUB_REF" "$sha" | tee .build/dist/identity.txt >> "$GITHUB_STEP_SUMMARY"
+          git ls-files -z | xargs -0 sha256sum > .build/dist/source.sha256
       - run: composer install --no-progress --no-interaction
       - run: composer validate --strict
       - run: composer audit
       - run: python3 tools/release/docs.py
       - run: python3 tools/release/archive.py .build/dist
-      - run: python3 tools/release/consumer.py .build/dist/sunnynath-laravel-bloom-composer-dist.zip
+      - name: Test fresh ZIP resolution
+        run: |
+          sha256sum -c --quiet .build/dist/source.sha256
+          sha256sum .build/dist/*.zip | tee .build/dist/archives.sha256 >> "$GITHUB_STEP_SUMMARY"
+          for zip in .build/dist/*.zip; do
+            for app in standalone 12 13; do
+              python3 tools/release/consumer.py "$zip" "$app" --fresh
+            done
+          done
+      - run: python3 tools/release/upgrade.py .build/dist/sunnynath-laravel-bloom-composer-dist.zip
       - run: bash tools/integration/run.sh --corrective
       - run: bash tools/integration/run.sh --full
         env:
           BLOOM_DIST_ZIP: .build/dist/sunnynath-laravel-bloom-composer-dist.zip
+      - run: |
+          sha256sum -c --quiet .build/dist/source.sha256
+          sha256sum -c .build/dist/archives.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ github.sha }}
+          path: .build/dist/
+          if-no-files-found: error
+          retention-days: 7
+      - if: always()
+        run: echo "Verification outcome ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"

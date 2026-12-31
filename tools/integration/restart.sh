@@ -34,7 +34,7 @@ probe() {
  [[ $id =~ ^[a-f0-9]{40}$ ]]
  {
   tar cf - tests/Redis/bootstrap.php tests/Audit/restart.php
-  if [[ "$1" == save ]]; then git archive 8b42e4c src; else tar cf - src; fi
+  if [[ "$1" == save ]]; then git archive 8b42e4cd6ecb0e1c1ecc644664c22a76bb3f0b5c src; else tar cf - src; fi
  } |
  docker run -i --rm --label "$owner" --network "container:$redis" -e BLOOM_REDIS_CLIENT=phpredis -e BLOOM_REDIS_PORT=6379 -e BLOOM_AUDIT_DISPOSABLE=yes sunnynath-bloom-integration:8.4 bash -ec '
  cd /tmp

@@ -7,7 +7,7 @@ import io
 
 with TemporaryDirectory() as tmp:
     root=Path(tmp)
-    rev='8b42e4c'
+    rev='8b42e4cd6ecb0e1c1ecc644664c22a76bb3f0b5c'
     with zipfile.ZipFile(io.BytesIO(sp.check_output(['git','archive','--format=zip',rev,'src']))) as z:
         z.extractall(root)
     preload=root/'history.php'

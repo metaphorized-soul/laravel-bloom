@@ -96,7 +96,7 @@ CREATE DATABASE :"app" OWNER :"app";
 SQL
  if [[ $suite == --corrective ]]; then
   execphp mkdir -p /tmp/previous
-  git archive 8b42e4c src | execphp tar xf - -C /tmp/previous
+  git archive 8b42e4cd6ecb0e1c1ecc644664c22a76bb3f0b5c src | execphp tar xf - -C /tmp/previous
   for server in sqlite postgres mysql mariadb; do
    for phase in save open; do
     execphp env BLOOM_AUDIT_DISPOSABLE=yes php -d memory_limit=16M tests/Audit/previous.php "$server" "$phase"
