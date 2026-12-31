@@ -2,6 +2,7 @@
 
 **Know when a lookup can be skipped.** Use the same PHP library in a command-line import, a Laravel request or a queue worker.
 
+[![Core CI](https://github.com/metaphorized-soul/laravel-bloom/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/metaphorized-soul/laravel-bloom/actions/workflows/ci.yml)
 [![PHP tested 8.2 through 8.5](https://img.shields.io/badge/PHP-8.2%E2%80%938.5-5966A8?style=flat-square&logo=php&logoColor=white)](docs/installation.md)
 [![Laravel compatibility tested 10 through 13](https://img.shields.io/badge/Laravel-tested%2010%E2%80%9313-D63B30?style=flat-square&logo=laravel&logoColor=white)](docs/laravel.md)
 [![Core runtime dependencies PHP only](https://img.shields.io/badge/Core-PHP%20only-087F73?style=flat-square)](composer.json)
@@ -15,13 +16,13 @@ Suppose a product catalogue has **one million SKUs**. At a target false-positive
 
 ## Installation
 
-Once v1.0.0 is available on Packagist, install it with Composer.
+Install the stable release with Composer once Packagist has indexed it.
 
 ```sh
 composer require "sunnynath/laravel-bloom:^1.0"
 ```
 
-For a source checkout, follow the [local installation guide](docs/installation.md#local-checkout). Portable filters use 64-bit PHP with xxh64. PHP 8.2–8.5 have been tested. Memory and file storage work without Laravel, PDO or Redis.
+While indexing is pending or to work from source, follow the [local installation guide](docs/installation.md#local-checkout). Portable filters use 64-bit PHP with xxh64. PHP 8.2–8.5 have been tested. Memory and file storage work without Laravel, PDO or Redis.
 
 ## Quick start
 

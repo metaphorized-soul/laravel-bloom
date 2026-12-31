@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 — Unreleased candidate
+## 1.0.0 — 2026-12-31
 
 - Create named standard, scalable and counting filters in standalone PHP or Laravel.
 - Persist portable filters in local files, transactional databases or ordinary Redis.
