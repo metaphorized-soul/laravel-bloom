@@ -8,7 +8,7 @@ Use a Laravel version that still receives [upstream security fixes](https://lara
 
 ## Composer
 
-Once Packagist indexes v1.0.0, install it with Composer. Until then, use the [local checkout](#local-checkout).
+Install the [stable package](https://packagist.org/packages/sunnynath/laravel-bloom) with Composer. For development, use the [local checkout](#local-checkout).
 
 ```sh
 composer require "sunnynath/laravel-bloom:^1.0"
