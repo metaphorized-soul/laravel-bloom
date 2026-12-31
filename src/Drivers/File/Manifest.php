@@ -31,7 +31,7 @@ final class Manifest
         return intdiv($this->dimensions->byteCount - 1, self::PAGE) + 1;
     }
 
-    public static function load(Disk $disk, string $folder): self
+    public static function load(Disk $disk, string $folder, ?string $generation = null, FilterDimensions|ScalableLayout|CountingLayout|null $known = null): self
     {
         Disk::directory($folder);
         $h = Disk::open($folder.'/head', 'rb');
@@ -56,8 +56,13 @@ final class Manifest
         $fields = unpack('a64name/a16generation/a16revision/Cbank/Jcapacity/Erate/Nbits/Ck/Nlength', $body, 136);
         try {
             $name = new FilterName(rtrim($fields['name'], "\0"));
-            $options = new FilterOptions(['capacity' => $fields['capacity'], 'error_rate' => $fields['rate']]);
-            $d = $counting ? CountingLayout::parse(substr($body, self::HEADER, 96), $fields['length'], $disk->options->maxFilterBytes) : ($scaled ? ScalableLayout::parse(substr($body, self::HEADER, 98), $fields['length'], $disk->options->maxFilterBytes) : new FilterDimensions($options, $fields['bits'], $fields['k']));
+            // The canonical body comparison below still checks every dimension byte.
+            if ($known !== null && $fields['generation'] === $generation) {
+                $d = $known;
+            } else {
+                $options = new FilterOptions(['capacity' => $fields['capacity'], 'error_rate' => $fields['rate']]);
+                $d = $counting ? CountingLayout::parse(substr($body, self::HEADER, 96), $fields['length'], $disk->options->maxFilterBytes) : ($scaled ? ScalableLayout::parse(substr($body, self::HEADER, 98), $fields['length'], $disk->options->maxFilterBytes) : new FilterDimensions($options, $fields['bits'], $fields['k']));
+            }
         } catch (\Throwable $e) {
             throw new CorruptFilter('Invalid file dimensions or identity.', 0, $e);
         }

@@ -71,7 +71,8 @@ readonly class DatabaseFilter implements Filter
             $pages = new DatabasePages($this->tx, $head);
             if ($head->dimensions instanceof CountingLayout) {
                 throw new UnsupportedCapability;
-            }if ($head->dimensions instanceof ScalableLayout) {
+            }
+            if ($head->dimensions instanceof ScalableLayout) {
                 $result = $head->dimensions->operate($pages->read([0])[0], $values[0], $write, $pages->read(...), $pages->replace(...));
                 if ($write) {
                     (new DatabaseManifest($head->name, $head->dimensions, $head->generation, DatabaseManifest::nonce()))->save($this->tx, false);

@@ -2,6 +2,8 @@
 
 Sunny Nathâ€™s `sunnynath/laravel-bloom` is an unpublished general-purpose PHP Bloom filter package with [optional Laravel integration](docs/architecture/laravel-integration.md). Use a [standalone filter](docs/architecture/standard-bloom-filter.md) or choose interchangeable [memory](docs/architecture/memory-driver.md), [filesystem](docs/architecture/filesystem-driver.md), [transactional database](docs/architecture/database.md) and [standard Redis bitmap](docs/architecture/redis.md) drivers. Memory remains the default. The optional [native RedisBloom driver](docs/architecture/redisbloom.md) uses server-managed filters through `redisbloom`. Standalone Redis 8.2.3 with Bloom 8.2.8 passed direct and scripted integration tests. Verify the exact module, permissions and memory limits before deployment. A fixed filter can accept a batch prefix before throwing NativeCapacityExceeded. See [recovery guidance](docs/architecture/redisbloom.md#native-replies-and-reconciliation).
 
+See the [production checks](docs/deployment/production-checks.md) for shared hosts, Windows file sharing and counting retry limits.
+
 Keep persistent filters synchronised with the authoritative data source. Bloom transactions commit separately from application records. See [deployment and reconciliation](docs/deployment/environments.md).
 
 ```php
@@ -140,3 +142,7 @@ Use the filter to screen expensive lookups or flag possible duplicates for verif
 The standalone engine accepts integers and binary strings. Portable targets start at 1e-9 and must be below 1, subject to [sizing limits](docs/architecture/sizing.md) and an 8 MiB default payload budget. Capacity is a sizing input. Extra writes continue and can increase the [conditional error rate](docs/architecture/occupancy.md).
 
 See [architecture](docs/architecture/overview.md), [API](docs/architecture/public-api.md), [testing](docs/development/testing.md), [contributing](CONTRIBUTING.md), [roadmap](docs/development/roadmap.md) and [MIT licence](LICENSE).
+
+### Native accuracy
+
+RedisBloom uses the requested error rate for sizing. Small native filters can substantially exceed that rate. Compare [observed native rates](docs/architecture/redisbloom.md#observed-native-rates) before choosing a backend. For a strict false-positive budget benchmark the portable alternatives too. Confirm positives against authoritative data.

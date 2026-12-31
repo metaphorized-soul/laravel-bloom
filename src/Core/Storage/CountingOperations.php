@@ -17,10 +17,17 @@ trait CountingOperations
 {
     public function persistence(): array
     {
-        [$layout,$h,$generation] = $this->snapshot();
-        $layout->stats($h);
+        return $this->countingSnapshot()[0];
+    }
 
-        return ['format' => CountingLayout::PROFILE, 'generation' => $generation, 'revision' => $layout->sequence($h), 'pages' => intdiv($layout->byteCount + 4095, 4096), 'image_bytes' => $layout->byteCount, 'receipt_window' => CountingLayout::WINDOW, 'integrity' => 'control checked'];
+    /** @return array{array<string,int|string>,CountingFilterStatistics} */
+    public function countingSnapshot(): array
+    {
+        [$layout,$h,$generation] = $this->snapshot();
+        $stats = $layout->stats($h);
+        $revision = $layout->sequence($h);
+
+        return [['format' => CountingLayout::PROFILE, 'generation' => $generation, 'revision' => $revision, 'oldest_eligible_issue' => max(0, $revision - CountingLayout::WINDOW + 1), 'pages' => intdiv($layout->byteCount + 4095, 4096), 'image_bytes' => $layout->byteCount, 'receipt_window' => CountingLayout::WINDOW, 'integrity' => 'control checked'], $stats];
     }
 
     public function countingStatistics(): CountingFilterStatistics

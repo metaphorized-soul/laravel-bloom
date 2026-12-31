@@ -14,6 +14,7 @@ use SunnyNath\Bloom\Drivers\Database\DatabaseStore;
 use SunnyNath\Bloom\Drivers\File\Disk;
 use SunnyNath\Bloom\Drivers\File\Manifest;
 use SunnyNath\Bloom\Drivers\File\Pages;
+use SunnyNath\Bloom\Drivers\File\Trace;
 
 $n = new FilterName('multi');
 $other = new FilterName('unrelated');
@@ -87,6 +88,10 @@ function ready(): void
         usleep(1000);
     }
 }
+if ($driver === 'file' && in_array($action, ['mpInspect', 'mpVerify'], true)) {
+    $disk = new Disk($s->options);
+    ensureScaled(file_get_contents("$root/generation") === bin2hex(Manifest::load($disk, $disk->folder($n))->generation));
+}
 if ($action === 'mpInit') {
     $s->create($other)->add('anchor');
     $s->createScalable($n, $opt);
@@ -154,13 +159,21 @@ if ($action === 'mpInit') {
 } elseif ($action === 'mpPrepare') {
     $s->rebuild($n, range(1, boundary((int) $id)));
     ensureScaled($s->open($n)->scalableStatistics()->rolloverRequired);
+    if ($driver === 'file') {
+        $disk = new Disk($s->options);
+        file_put_contents("$root/generation", bin2hex(Manifest::load($disk, $disk->folder($n))->generation));
+    }
 } elseif ($action === 'mpWrite' || $action === 'mpReader') {
+    require __DIR__.'/trace.php';
+    $operation = 'open';
     $f = $s->open($n);
+    $operation = 'stats';
     $old = $f->scalableStatistics()->activeLayer;
     ready();
     if ($action === 'mpReader') {
         $until = time() + 60;
         do {
+            $operation = 'reader';
             ensureScaled($f->mightContain(1) && time() < $until);
         } while ($f->scalableStatistics()->activeLayer === $old);
         ensureScaled($f->scalableStatistics()->activeLayer === $old + 1);
@@ -169,11 +182,22 @@ if ($action === 'mpInit') {
     }
     foreach (range(0, 3) as $j) {
         $v = "writer-$id-$j";
+        $operation = 'duplicate';
         ensureScaled($f->add(1) === Insertion::Unchanged);
+        $operation = $v;
+        Trace::log(['begin' => $v, 'at' => hrtime(true)]);
         $result = $f->add($v);
         ensureScaled($result === Insertion::Changed);
+        Trace::log(['ack' => $v, 'at' => hrtime(true)]);
         echo "$v\n";
     }
+} elseif ($action === 'mpInspect') {
+    $s->verify($n);
+    $f = $s->open($n);
+    $acks = file("$root/ackMP", FILE_IGNORE_NEW_LINES);
+    ensureScaled(! in_array(false, $f->mightContainMany([1, 2701, boundary((int) $id), ...$acks]), true));
+    ensureScaled($s->open($other)->mightContain('anchor'));
+    echo 'MPinspection retained='.count($acks)." PASS\n";
 } elseif ($action === 'mpVerify') {
     $s->verify($n);
     $f = $s->open($n);

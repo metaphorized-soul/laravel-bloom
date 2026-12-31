@@ -91,7 +91,8 @@ readonly class RedisFilter implements Filter
         $h = $this->original;
         if ($h->dimensions instanceof CountingLayout) {
             throw new UnsupportedCapability;
-        }if ($h->dimensions instanceof ScalableLayout) {
+        }
+        if ($h->dimensions instanceof ScalableLayout) {
             return [$this->scaled($h->dimensions, $values[0], $write)];
         }
         $encoder = new TypedValueEncoder;

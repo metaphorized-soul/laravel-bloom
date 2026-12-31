@@ -35,9 +35,6 @@ final class Pages implements BitStorage
                 throw new CorruptFilter('Mismatched data generation.');
             }
             $pages = new self($head, $h);
-            if (($head->dimensions instanceof ScalableLayout || $head->dimensions instanceof CountingLayout)) {
-                $head->dimensions->stats($pages->read([0])[0]);
-            }
             $result = $action($pages);
             if ($write) {
                 $pages->save();

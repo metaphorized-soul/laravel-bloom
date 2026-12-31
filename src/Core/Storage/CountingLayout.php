@@ -121,6 +121,22 @@ final readonly class CountingLayout
         return new CountingFilterStatistics($this->config, $used, $sum, $full, $peak);
     }
 
+    private function pageMaximum(string $data): int
+    {
+        if ($this->config->counterBits === 16) {
+            /** @var non-empty-array<int,int> $words */
+            $words = unpack('n*', $data);
+
+            return max($words);
+        }
+        $peak = 0;
+        foreach (count_chars($data, 1) as $byte => $_) {
+            $peak = $this->config->counterBits === 8 ? $byte : max($peak, $byte >> 4, $byte & 15);
+        }
+
+        return $peak;
+    }
+
     private static function peak(string $entries): int
     {
         $peak = 0;
@@ -250,7 +266,8 @@ final readonly class CountingLayout
                 }
             }
             if ($issued > $seq || $seq - $issued >= self::WINDOW || $seq === PHP_INT_MAX) {
-                throw new IndeterminateMutation($token);
+                $reason = $issued > $seq ? 'future' : ($seq - $issued >= self::WINDOW ? 'expired' : 'sequence_limit');
+                throw new IndeterminateMutation($token, reason: $reason);
             }
         }
         $width = $this->config->counterBits;
@@ -308,7 +325,7 @@ final readonly class CountingLayout
             $data = $pages[$index];
             $g = intdiv($i, 256);
             $previous = self::peak(substr($pages[1 + $g], 16 * ($i % 256), 16));
-            $peak = $remove ? (in_array($previous - 1, $mask, true) ? $this->measure($data)[3] : $previous) : max($previous, max($mask));
+            $peak = $remove ? (in_array($previous - 1, $mask, true) ? $this->pageMaximum($data) : $previous) : max($previous, max($mask));
             $entry = self::digest($data).pack('n', $peak);
             $pages[1 + $g] = substr_replace($pages[1 + $g], $entry, 16 * ($i % 256), 16);
         }

@@ -39,14 +39,21 @@ final readonly class Disk
             $lock = self::open($this->dir.'/scope.lock', 'c+b');
             try {
                 $until = hrtime(true) + 1000000 * $this->options->lockTimeoutMs;
+                $poll = 2000;
                 while (! flock($lock, ($write ? LOCK_EX : LOCK_SH) | LOCK_NB, $blocked)) {
                     if (! $blocked) {
                         throw new StorageFailure('File locking unavailable.');
                     }
+                    $remaining = $until - hrtime(true);
+                    if ($remaining <= 0) {
+                        throw new LockTimeout('Bloom scope busy. Retry or increase lock_timeout_ms.');
+                    }
+                    // Jitter breaks synchronized polls. Older waiters probe more often, without owning a queue slot.
+                    usleep(min(intdiv($remaining, 1000), random_int(intdiv($poll, 2), $poll)));
+                    $poll = max(500, $poll - 100);
                     if (hrtime(true) >= $until) {
                         throw new LockTimeout('Bloom scope busy. Retry or increase lock_timeout_ms.');
                     }
-                    usleep(2000);
                 }
                 try {
                     clearstatcache(true);

@@ -69,7 +69,7 @@ final readonly class FileStore implements ClearFilter, ConditionalLifecycle, Cou
 
     private function handle(Manifest $head): FileFilter
     {
-        return $head->dimensions instanceof CountingLayout ? new CountingFileFilter($this->disk, $head->name, $head->generation) : new FileFilter($this->disk, $head->name, $head->generation);
+        return $head->dimensions instanceof CountingLayout ? new CountingFileFilter($this->disk, $head->name, $head->generation, $head->dimensions) : new FileFilter($this->disk, $head->name, $head->generation, $head->dimensions);
     }
 
     public function createCounting(FilterName $name, CountingFilterOptions $options = new CountingFilterOptions): CountingFileFilter
@@ -152,9 +152,12 @@ final readonly class FileStore implements ClearFilter, ConditionalLifecycle, Cou
         if ($head->name->value !== $name->value) {
             throw new StorageFailure('Filter identity mismatch.');
         }
-        Pages::run($this->disk, $head, false, static function (Pages $pages) use ($full) {
+        Pages::run($this->disk, $head, false, static function (Pages $pages) use ($full, $head) {
             if ($full) {
                 $pages->verify();
+            } elseif ($head->dimensions instanceof ScalableLayout || $head->dimensions instanceof CountingLayout) {
+                // Open has no subsequent layout operation to validate the control page.
+                $head->dimensions->stats($pages->read([0])[0]);
             }
         });
 

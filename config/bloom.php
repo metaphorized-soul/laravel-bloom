@@ -6,6 +6,7 @@ return [
     // Select a configured store by name, not an implementation class.
     'default' => env('BLOOM_DRIVER', 'memory'),
     'drivers' => [
+        // Native error_rate is a sizing target. Measure small filters against your own negative queries.
         'redisbloom' => [
             'driver' => 'redisbloom',
             'connection' => 'bloom_primary',

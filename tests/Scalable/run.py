@@ -1,3 +1,4 @@
+from race import race
 import secrets, subprocess as sp, sys, time
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -43,31 +44,7 @@ with TemporaryDirectory() as tmp:
         multi('mpFault')
     for count in (2,4,8):
         for layer in (0,1):
-            multi('mpPrepare',layer)
-            workers=[sp.Popen(cmd+['mpWrite' if i else 'mpReader',str(i)],stdout=sp.PIPE,text=True) for i in range(count+1)]
-            ledger=[]
-            try:
-                deadline=time.monotonic()+60
-                while not all((root/f'mp{i}').exists() for i in range(count+1)):
-                    if any(p.poll() is not None for p in workers) or time.monotonic()>deadline:
-                        raise RuntimeError('multi-page barrier failed')
-                    time.sleep(.005)
-                (root/'start').touch()
-                for i,p in enumerate(workers):
-                    values=p.communicate(timeout=90)[0].splitlines()
-                    assert p.returncode==0 and len(values)==(4 if i else 0),values
-                    ledger.extend(values)
-            finally:
-                for p in workers:
-                    if p.poll() is None:
-                        p.kill()
-                        p.wait()
-            for i in range(count+1):
-                (root/f'mp{i}').unlink()
-            (root/'start').unlink()
-            print('MPack',driver,count,layer,*ledger,flush=True)
-            (root/'ackMP').write_text('\n'.join(ledger))
-            multi('mpVerify',layer)
+            race(cmd,root,count,layer)
     multi('mpCost')
 
     acks=[]

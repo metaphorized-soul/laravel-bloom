@@ -112,6 +112,8 @@ File BLMfile3, database-cbf-v1 and redis-cbf-v1 wrap cbf-v1. The driver binds th
 
 A complete verify recomputes page summaries and totals. Ordinary operations validate the control page and accessed paths rather than reading unrelated payloads. Structural gates include file length, SQL integer page coverage and Redis catalogue and page lengths. Corruption on an untouched page may remain undetected until access or full verification. A single historical page with an obsolete digest fails against the current parent. Identical bytes are indistinguishable. Checksums detect accidental damage, not a writer capable of forging the whole chain. A coherent historical rollback including its root cannot be detected locally. Fence restores externally.
 
+For a coherent metadata and statistics read use the built-in countingSnapshot() method. See [receipt timing and diagnostic scope](../deployment/production-checks.md#counting-retries).
+
 ## Resource and recovery boundaries
 
 The driver ceiling covers packed bytes plus one control page and one directory per 256 data pages. File and database default to 8 MiB and allow up to 32 MiB. Ordinary Redis has a hard 2 MiB image limit. A million positions of expected capacity at 0.001 needs 14377645 counter positions. Even width 4 exceeds the Redis ceiling. Choose a larger backend or partition explicitly. Do not silently switch drivers.

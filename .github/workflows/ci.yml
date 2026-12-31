@@ -40,6 +40,10 @@ jobs:
       - run: php tests/Scalable/layout.php
       - run: python tests/Scalable/interrupt.py
       - run: php -d memory_limit=24M tests/Counting/integrity.php
+      - run: python tests/Audit/local.py
+      - run: python tests/Audit/handles.py
+      - run: python tests/Audit/disk.py
+      - run: python tests/Audit/serial.py
       - run: python tests/Counting/large.py
       - run: python tests/Counting/interrupt.py
       - run: python tests/Counting/races.py file

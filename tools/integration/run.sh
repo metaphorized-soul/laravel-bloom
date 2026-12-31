@@ -6,7 +6,7 @@ main() {
 suite=${1:---full}
 case "$suite" in
  --cleanup) exec bash tools/integration/cleanup.sh "${2:?run id required}";;
- --smoke|--core|--filesystem|--database|--redis|--redisbloom|--laravel|--laravel10|--eviction|--accuracy|--full-accuracy|--full|--benchmark|--test-failure) ;;
+ --corrective|--smoke|--core|--filesystem|--database|--redis|--redisbloom|--laravel|--laravel10|--eviction|--accuracy|--full-accuracy|--full|--benchmark|--test-failure) ;;
  *) echo 'Unknown suite' >&2; exit 2;;
 esac
 export RUN_ID TOKEN ADMIN PHP_VERSION
@@ -84,17 +84,48 @@ if [[ $suite == --smoke ]]; then run smoke; exit; fi
 want() { [[ $suite == --full || $suite == "--$1" ]]; }
 if want core; then run core; fi
 if want filesystem; then run filesystem; fi
-if want database || want laravel || want benchmark; then
+if want database || want laravel || want benchmark || want corrective; then
  up postgres mysql mariadb
  dc exec -T postgres sh -ec 'psql -U postgres -v ON_ERROR_STOP=1 -v app="$APP_USER" -v pw="$APP_PASSWORD"' <<'SQL'
 CREATE ROLE :"app" LOGIN PASSWORD :'pw';
 CREATE DATABASE :"app" OWNER :"app";
 SQL
+ if [[ $suite == --corrective ]]; then
+  execphp mkdir -p /tmp/previous
+  git archive 8b42e4c src | execphp tar xf - -C /tmp/previous
+  for server in sqlite postgres mysql mariadb; do
+   for phase in save open; do
+    execphp env BLOOM_AUDIT_DISPOSABLE=yes php -d memory_limit=16M tests/Audit/previous.php "$server" "$phase"
+   done
+   if [[ $server != sqlite ]]; then
+    execphp env BLOOM_AUDIT_DISPOSABLE=yes php -d memory_limit=16M tests/Audit/semantic.php "$server" /tmp
+    if [[ $server == postgres ]]; then execphp env BLOOM_AUDIT_DISPOSABLE=yes python3 tests/Audit/pressure.py postgres; fi
+    execphp env BLOOM_AUDIT_DISPOSABLE=yes php tests/Audit/victim.php "$server"
+    execphp env BLOOM_AUDIT_DISPOSABLE=yes python3 tests/Audit/response.py "$server"
+   fi
+  done
+ fi
  if want database; then run database; fi
 fi
 if want laravel; then run laravel; fi
 if [[ $suite != --core && $suite != --filesystem && $suite != --database ]]; then
  run clients
+ if [[ $suite == --corrective ]]; then
+  for server in ordinary native; do
+   up "$server"
+   echo "Transport $server"
+   if [[ $server == ordinary ]]; then execphp env BLOOM_AUDIT_DISPOSABLE=yes php -d memory_limit=16M tests/Audit/semantic.php redis /tmp; fi
+   for client in predis phpredis; do
+    execphp env BLOOM_AUDIT_DISPOSABLE=yes python3 tests/Audit/response.py "$client"
+   done
+   if [[ "$server" == native ]]; then
+    execphp php tests/RedisBloom/preflight.php
+    execphp php tests/Audit/native.php
+   fi
+   remove "$server"
+  done
+  exit 0
+ fi
  if want redis; then
   up ordinary
   run redis ordinary
@@ -136,5 +167,7 @@ if want core || want laravel; then
   fi
  done
 fi
+# Finish inside the parsed function even if the mounted script changes during a long run.
+exit 0
 }
 main "$@"

@@ -88,7 +88,7 @@ final class DatabaseTransaction
             $counts = $this->sql($sql, [$head->count - 1, $key])->fetch(PDO::FETCH_NUM);
             $expected = [$head->count, (string) $head->count];
             if (! $counts || ! in_array($counts[0], $expected, true) || ! in_array($counts[1], $expected, true)) {
-                throw new CorruptFilter('Incomplete scalable page set.');
+                throw new CorruptFilter('Incomplete filter page set.');
             }
         }
 

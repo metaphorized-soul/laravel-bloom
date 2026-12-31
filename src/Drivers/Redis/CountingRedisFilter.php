@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SunnyNath\Bloom\Drivers\Redis;
 
-use SunnyNath\Bloom\Core\Contracts\PersistentCountingFilter;
+use SunnyNath\Bloom\Core\Contracts\CountingSnapshot;
 use SunnyNath\Bloom\Core\Enums\Insertion;
 use SunnyNath\Bloom\Core\Enums\Membership;
 use SunnyNath\Bloom\Core\Exceptions\CorruptFilter;
@@ -12,7 +12,7 @@ use SunnyNath\Bloom\Core\Exceptions\LifecycleConflict;
 use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\CountingOperations;
 
-final readonly class CountingRedisFilter extends RedisFilter implements PersistentCountingFilter
+final readonly class CountingRedisFilter extends RedisFilter implements CountingSnapshot
 {
     use CountingOperations;
 

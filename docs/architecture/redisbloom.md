@@ -179,3 +179,21 @@ See [test instructions](../development/testing.md) for repeatable performance an
 Requested probability is a sizing input. In the BLOOM-INFRA-001 focused study, 180 rows covered 26,100,000 negative probes and 135,480 cumulative retained checks. There were zero observed false negatives and zero direct RedisBloom membership mismatches. The 53 statistical warnings concentrated at initial capacities 50, 100 and 200.
 
 For example, a fixed capacity of 50 with 50 submissions and a requested rate of 0.0001 produced 64 positives among 100,000 negative probes for seed 1. The observed rate was 0.00064, or 6.4 times the request. The study establishes neither a root cause nor a safe cutoff above which every target is met. Measure representative loads and inputs, verify positives with authoritative data and budget for a higher observed rate.
+
+### Small native filters
+
+The requested rate is a sizing input. It is not a measured upper bound. In the RedisBloom 8.2.8 tests a fixed capacity of 10 at a requested 0.00001 returned 229 positives in 20,000 absent binary values. Direct commands and the package agreed on every result. Scaling also showed excesses. Increasing capacity helped in the tested datasets but supplies no universal cutoff. See [BF.RESERVE](https://redis.io/docs/latest/commands/bf.reserve/), [allocation](https://github.com/RedisBloom/RedisBloom/blob/v8.2.8/deps/bloom/bloom.c#L140-L193) and [layer budgeting](https://github.com/RedisBloom/RedisBloom/blob/v8.2.8/src/sb.c#L90-L132).
+
+Before deploying, measure disjoint negatives from your actual input distribution at expected occupancy and after expansion. Use several independent insertion sets. Verify positives at the source of truth. If the observed cost is too high, benchmark another configuration or explicitly select a portable driver. The package preserves your requested options and driver.
+
+### Observed native rates
+
+Redis 8.2.3 with module 80208, 20,000 fresh negative queries per row. Both paths used identical encoded bytes. These examples are individual workloads.
+
+Seed | Initial capacity | Scaling | Submitted | Target | Observed
+---|---:|---|---:|---:|---:
+15033 | 10 | fixed | 10 | 0.001% | 1.145%
+15120 | 50 | expansion 2 | 100 | 0.001% | 0.030%
+15316 | 10,000 | expansion 2 | 20,000 | 0.001% | 0%
+
+Zero observed hits does not establish zero probability. Across 320 configurations, 99 warned and 90 lower Wilson endpoints exceeded the configured rate. The package matched direct native queries in all 6.4 million comparisons. API options and Artisan requested_error_rate describe configuration. Native capacity can grow during expansion and items can be lower than submitted count. Neither provides a measured error rate.

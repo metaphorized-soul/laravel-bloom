@@ -14,6 +14,7 @@ use SunnyNath\Bloom\Core\Exceptions\StaleFilterHandle;
 use SunnyNath\Bloom\Core\Exceptions\UnsupportedCapability;
 use SunnyNath\Bloom\Core\Storage\CountingLayout;
 use SunnyNath\Bloom\Core\Storage\ScalableLayout;
+use SunnyNath\Bloom\Core\ValueObjects\FilterDimensions;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
 use SunnyNath\Bloom\Core\ValueObjects\FilterName;
 use SunnyNath\Bloom\Core\ValueObjects\FilterStatistics;
@@ -24,7 +25,7 @@ readonly class FileFilter implements Filter
     private const MAX_PAGES = 512;
 
     /** @internal */
-    final public function __construct(protected Disk $disk, private FilterName $name, private string $generation) {}
+    final public function __construct(protected Disk $disk, private FilterName $name, private string $generation, private FilterDimensions|ScalableLayout|CountingLayout|null $dimensions = null) {}
 
     final protected function head(): Manifest
     {
@@ -32,7 +33,7 @@ readonly class FileFilter implements Filter
         if (! file_exists($dir) && ! is_link($dir)) {
             throw new StaleFilterHandle;
         }
-        $head = Manifest::load($this->disk, $dir);
+        $head = Manifest::load($this->disk, $dir, $this->generation, $this->dimensions);
         if ($head->generation !== $this->generation || $head->name->value !== $this->name->value) {
             throw new StaleFilterHandle;
         }
@@ -79,7 +80,8 @@ readonly class FileFilter implements Filter
             $layout = $head->dimensions;
             if ($layout instanceof CountingLayout) {
                 throw new UnsupportedCapability;
-            }if ($layout instanceof ScalableLayout) {
+            }
+            if ($layout instanceof ScalableLayout) {
                 return Pages::run($this->disk, $head, $write, static fn (Pages $p) => [$layout->operate($p->read([0])[0], $values[0], $write, $p->read(...), $p->replace(...))]);
             }
             $pages = min($head->count(), count($values) * $layout->hashCount);
