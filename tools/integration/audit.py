@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -37,8 +38,8 @@ if __name__ == '__main__':
     reference = json.loads(Path(__file__).with_name('legacy.json').read_bytes()).get(fixture, {})
     digest = hashlib.sha256((Path(directory) / 'composer.lock').read_bytes()).hexdigest()
     allowed = reference['advisories'] if digest == reference.get('sha256') else {}
-    run = subprocess.run(['composer', 'audit', '--locked', '--format=json', '--no-interaction'],
-                         cwd=directory, capture_output=True, text=True)
+    run = subprocess.run([shutil.which('composer') or 'composer', 'audit', '--locked', '--format=json', '--no-interaction'],
+                         cwd=directory, capture_output=True, encoding='utf-8')
     status = classify(run.returncode, run.stdout, run.stderr, allowed)
     print('Composer audit', fixture, status)
     sys.exit(0 if status in ('clean', 'known legacy advisories') else 1)
