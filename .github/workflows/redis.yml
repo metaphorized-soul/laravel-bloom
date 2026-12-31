@@ -24,6 +24,8 @@ jobs:
       BLOOM_REDIS_AUTOLOAD: ${{ github.workspace }}/.build/redis8/vendor/autoload.php
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -36,7 +38,9 @@ jobs:
       - run: |
           composer install --no-interaction --prefer-dist --no-progress
           mkdir -p .build/redis8
-          composer --working-dir=.build/redis8 require 'predis/predis:2.3.*' --no-interaction --no-plugins --no-scripts
+          cp tools/integration/predis/composer.{json,lock} .build/redis8/
+          composer --working-dir=.build/redis8 install --no-dev --no-interaction --no-plugins --no-scripts
+          python3 tools/integration/audit.py .build/redis8 predis
           python -m pip install xxhash
           python tests/Redis/reference.py
           php tests/Redis/engine.php

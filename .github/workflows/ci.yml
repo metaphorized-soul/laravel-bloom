@@ -24,6 +24,11 @@ jobs:
           coverage: none
           extensions: pdo_sqlite
           tools: composer:v2
+      - name: Use a canonical Windows temp path for file integrity tests
+        if: runner.os == 'Windows'
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       - run: composer update --prefer-dist --no-interaction --no-progress
       - run: composer check-platform-reqs
       - run: composer check

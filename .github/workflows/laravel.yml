@@ -23,16 +23,21 @@ jobs:
       CONSUMER: .build/consumer-${{ matrix.laravel }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
           coverage: none
-          extensions: pdo_sqlite
+          extensions: pdo_sqlite, fileinfo
           tools: composer:v2
       - run: composer validate --strict
       - run: php tests/Laravel/prepare.php ${{ matrix.laravel }}
       - run: composer --working-dir=${{ env.CONSUMER }} validate --strict
+      - if: matrix.laravel == '10' || matrix.laravel == '11'
+        run: cp tools/integration/laravel-${{ matrix.laravel }}.lock ${{ env.CONSUMER }}/composer.lock
       - run: composer --working-dir=${{ env.CONSUMER }} install --no-dev --no-interaction --no-progress
+      - run: python tools/integration/audit.py ${{ env.CONSUMER }} ${{ matrix.laravel }}
       - run: composer --working-dir=${{ env.CONSUMER }} check-platform-reqs --no-dev
       - run: php tests/Laravel/run.php ${{ matrix.laravel }}
       - if: matrix.laravel == '12' && matrix.php == '8.2'
@@ -45,6 +50,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'

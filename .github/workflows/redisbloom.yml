@@ -28,6 +28,8 @@ jobs:
       BLOOM_REDIS_AUTOLOAD: ${{ github.workspace }}/.build/redis8/vendor/autoload.php
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -40,7 +42,9 @@ jobs:
       - run: |
           composer install --no-interaction --prefer-dist --no-progress
           mkdir -p .build/redis8
-          composer --working-dir=.build/redis8 require 'predis/predis:2.3.*' --no-interaction --no-plugins --no-scripts
+          cp tools/integration/predis/composer.{json,lock} .build/redis8/
+          composer --working-dir=.build/redis8 install --no-dev --no-interaction --no-plugins --no-scripts
+          python3 tools/integration/audit.py .build/redis8 predis
       - if: matrix.server == '7.2.7'
         run: php tests/RedisBloom/absence.php
       - name: Require real native commands
@@ -58,7 +62,11 @@ jobs:
             php "tests/RedisBloom/$suite.php" | tee ".build/$suite.txt"
           done
           php tests/Laravel/prepare.php ${{ matrix.laravel }}
+          if [[ -f tools/integration/laravel-${{ matrix.laravel }}.lock ]]; then
+            cp tools/integration/laravel-${{ matrix.laravel }}.lock .build/consumer-${{ matrix.laravel }}/composer.lock
+          fi
           composer --working-dir=.build/consumer-${{ matrix.laravel }} install --no-dev --no-interaction --no-progress
+          python3 tools/integration/audit.py .build/consumer-${{ matrix.laravel }} ${{ matrix.laravel }}
           php tests/Redis/laravel.php ${{ matrix.laravel }} predis redisbloom
           php tests/Redis/laravel.php ${{ matrix.laravel }} phpredis redisbloom
       - if: matrix.php == '8.4'
