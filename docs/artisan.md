@@ -17,4 +17,4 @@ All eight commands accept `--driver=` and `--json`. List and doctor take no name
 
 Add and check take a value or `--stdin` (up to 1 MiB) and `--type=string` or `--type=int`. Use stdin for sensitive inputs. JSON suppresses prompts. Clear and delete require confirmation or explicit `--force` and remain bound to the selected generation. Reconfirm after replacement. Exit 0 indicates success or possible membership, 1 failure or refusal, 2 invalid input or configuration and 3 definite absence. JSON includes success, data, warnings and error. Doctor checks readiness. Use the store's PHP verify method where available for full integrity. There is no generic remove command.
 
-Memory is process-local. Choose persistent storage across invocations. See [detailed command behavior](architecture/artisan.md).
+Memory is process-local. Choose persistent storage across invocations. See [detailed command behavior](reference/laravel.md#operating-laravel-bloom).

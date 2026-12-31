@@ -1,6 +1,6 @@
 # Choosing storage
 
-All three drivers work in standalone PHP. Use MemoryStore for isolated short-lived state. Its lifecycle follows the object. Choose FileStore for cooperating processes with a private persistent local volume and reliable locking and publication. Choose [DatabaseStore](../architecture/database.md) for a common transactional primary. Laravel is optional.
+All three drivers work in standalone PHP. Use MemoryStore for isolated short-lived state. Its lifecycle follows the object. Choose FileStore for cooperating processes with a private persistent local volume and reliable locking and publication. Choose [DatabaseStore](../reference/database.md#transactional-database-storage) for a common transactional primary. Laravel is optional.
 
 | Deployment | Practical choice |
 |---|---|
@@ -10,7 +10,7 @@ All three drivers work in standalone PHP. Use MemoryStore for isolated short-liv
 | Kubernetes or multiple application servers | Configure the same write endpoint, schema, limits and namespace everywhere. Avoid SQLite on shared network volumes. Run installation once before rollout. |
 | Octane and queue workers | Resolve stores per request or job. Release handles on tenant changes and reconnects. Restart workers after configuration changes. Never share PDO across coroutines. |
 | Serverless | Use a durable primary with bounded connection concurrency. Local memory and scratch volumes can disappear between invocations. |
-| Standalone PHP | Supply your own PDO or use [file](../architecture/filesystem-driver.md) or [memory](../architecture/memory-driver.md) constructors. |
+| Standalone PHP | Supply your own PDO or use [file](../reference/filesystem.md#filestore) or [memory](../reference/storage-formats.md#named-memory-filters) constructors. |
 
 ## Operating a primary
 
@@ -26,17 +26,17 @@ Bloom commits are independent of application commits. Record changes in an outbo
 
 For development, local SQLite gives repeatable persistent tests without a service. For cloud deployments use the primary endpoint and budget for connection limits, failover and network round trips. Database-backed membership can cost more than one indexed SQL existence query. Use it when multiple workers need a compact shared set and a negative result can avoid an expensive downstream operation. Measure against the indexed query first. A positive result still needs authoritative confirmation.
 
-One guard serializes writers across every filter under its prefix. Separate prefixes can reduce InnoDB contention but do not create independent SQLite writers on the same database. Each MySQL and MariaDB operation also verifies transactional table engines. Full verification, statistics and replacement scale with payload size. Respect the 8 MiB per-filter default and 32 MiB hard limit. See [database configuration](../architecture/database.md) for installation, limits and safe retirement.
+One guard serializes writers across every filter under its prefix. Separate prefixes can reduce InnoDB contention but do not create independent SQLite writers on the same database. Each MySQL and MariaDB operation also verifies transactional table engines. Full verification, statistics and replacement scale with payload size. Respect the 8 MiB per-filter default and 32 MiB hard limit. See [database configuration](../reference/database.md#transactional-database-storage) for installation, limits and safe retirement.
 
 ## Redis on shared hosting, VPS and managed services
 
-Use [the Redis configuration and recovery guide](../architecture/redis.md) before selecting this store. Shared hosting needs a reachable private primary, scripting and INFO permissions, plus a compatible maintained PhpRedis build. If those are unavailable, configure database storage explicitly for shared durable filters or file storage on one host with reliable local locking. Memory suits one process with disposable state.
+Use [the Redis configuration and recovery guide](../reference/redis.md) before selecting this store. Shared hosting needs a reachable private primary, scripting and INFO permissions, plus a compatible maintained PhpRedis build. If those are unavailable, configure database storage explicitly for shared durable filters or file storage on one host with reliable local locking. Memory suits one process with disposable state.
 
 On a VPS or on premises, firewall the endpoint, restrict ACLs, use authenticated encrypted transport across hosts and provision a dedicated noeviction instance without TTLs. Budget for scripts, replacement copies, client buffers, fragmentation, replication and fork overhead. Benchmark the largest rebuild alongside production traffic before choosing limits. One scope shares one key and primary. Separate namespaces do not isolate memory pressure.
 
 On multiple servers, containers, Kubernetes and serverless deployments, keep the same primary, database, prefix and namespace across writers and readers. Bound connection counts during autoscaling. Never share a socket across forked workers. Recreate dedicated clients after a disconnect or configuration change and recycle queue and Octane workers. Avoid replica reads, automatic command replay and serverless endpoints that restrict scripting. Cluster clients remain unsupported.
 
-Allow HEXISTS and, on Redis 7.4+, HPTTL in addition to the [script ACL requirements](../architecture/redis.md). Prohibit key and field expiration. Run verifyScope for structural ownership and verify for each expected image before restoring traffic. A maximum scope stores 256 MiB before overhead. Reserve headroom for replacement and test script latency under load.
+Allow HEXISTS and, on Redis 7.4+, HPTTL in addition to the [script ACL requirements](../reference/redis.md). Prohibit key and field expiration. Run verifyScope for structural ownership and verify for each expected image before restoring traffic. A maximum scope stores 256 MiB before overhead. Reserve headroom for replacement and test script latency under load.
 
 Monitor used and peak memory, evicted_keys, expired_keys, rejected commands, replication lag, persistence errors, slowlog, script latency and client timeouts. Investigate a missing key, TTL, checksum error or generation change before serving negatives. Check permissions, database and both prefixes before attempting repair. Keep the authoritative records available.
 

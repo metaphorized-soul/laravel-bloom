@@ -12,4 +12,4 @@ database | connection null, namespace default, table_prefix bloom_, max_filter_b
 redis | connection default, namespace default, prefix bloom, max_filter_bytes 2097152, batch_size 128, max_filters 128
 redisbloom | connection bloom_primary, namespace default, prefix bloom_native, scaling true, expansion null (effective 2), max_capacity 1000000, batch_size 128, max_filters 128
 
-Configure dedicated database and Redis connections in Laravel's database configuration. Add another named entry to target a separate store. Cache configuration after deployment and restart workers when changing routes. See [resolution and precedence](architecture/laravel-configuration.md).
+Configure dedicated database and Redis connections in Laravel's database configuration. Add another named entry to target a separate store. Cache configuration after deployment and restart workers when changing routes. See [resolution and precedence](reference/laravel.md#configuration).

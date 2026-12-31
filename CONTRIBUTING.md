@@ -22,7 +22,7 @@ The source checkout includes detailed instructions in `docs/development/testing.
 
 ## Changes and review
 
-Keep Core independent of frameworks and Laravel and Redis optional. Use strict types. Preserve PHP 8.2 compatibility on Windows and Linux. Follow the [correctness rules](docs/architecture/correctness.md). Surface unavailable stores explicitly. Never silently switch drivers or interpret an unavailable filter as empty. Version persistent formats and avoid unsafe deserialization.
+Preserve the `SunnyNath\Bloom` namespace and keep installation free of Node.js requirements. Keep Core independent of frameworks and Laravel and Redis optional. Use strict types. Preserve PHP 8.2 compatibility on Windows and Linux. Follow the [correctness rules](docs/reference/extensions.md#membership-guarantees). Surface unavailable stores explicitly. Never silently switch drivers or interpret an unavailable filter as empty. Version persistent formats and avoid unsafe deserialization.
 
 Include a deterministic regression test with a fix. Describe the affected drivers, public API, storage compatibility, migration steps and relevant statistical assumptions. Update the documentation and report which checks you ran. Keep unrelated changes separate.
 

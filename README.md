@@ -1,16 +1,31 @@
 # Laravel Bloom
 
-Use a Bloom filter to skip database lookups for keys that are definitely absent. A possible match still needs a database check. The library works in standalone PHP and Laravel.
+**Know when a lookup can be skipped.** Use the same PHP library in a command-line import, a Laravel request or a queue worker.
+
+[![PHP tested 8.2 through 8.5](https://img.shields.io/badge/PHP-8.2%E2%80%938.5-5966A8?style=flat-square&logo=php&logoColor=white)](docs/installation.md)
+[![Laravel compatibility tested 10 through 13](https://img.shields.io/badge/Laravel-tested%2010%E2%80%9313-D63B30?style=flat-square&logo=laravel&logoColor=white)](docs/laravel.md)
+[![Core runtime dependencies PHP only](https://img.shields.io/badge/Core-PHP%20only-087F73?style=flat-square)](composer.json)
+[![License MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
+
+[Quick start](#quick-start) · [Laravel](#laravel) · [Choose a filter](#choose-a-filter) · [Storage](#storage) · [Documentation](docs/README.md)
+
+Suppose a product catalogue has **one million SKUs**. At a target false-positive rate of **0.1%**, the portable standard filter uses **1,797,206 bytes** for its bitmap, about **1.71 MiB**. It stores no product records. When a lookup says “possibly present”, ask the catalogue for the record.
+
+[Plan capacity and storage](docs/capacity-planning.md) · [Understand false positives](docs/false-positives.md)
 
 ## Installation
 
-The first stable release is in preparation. Follow the [local installation guide](docs/installation.md) to try it now.
+Once v1.0.0 is available on Packagist, install it with Composer.
 
-Use 64-bit PHP 8.2–8.5 with xxh64 for portable filters. Memory and file storage need neither PDO nor Redis.
+```sh
+composer require "sunnynath/laravel-bloom:^1.0"
+```
+
+For a source checkout, follow the [local installation guide](docs/installation.md#local-checkout). Portable filters use 64-bit PHP with xxh64. PHP 8.2–8.5 have been tested. Memory and file storage work without Laravel, PDO or Redis.
 
 ## Quick start
 
-Save this as `example.php` beside your project's `vendor` directory and run `php example.php`.
+Save this as `example.php` next to your project's `vendor` directory and run `php example.php`.
 
 ```php
 <?php
@@ -28,11 +43,11 @@ if ($filter->mightContain('post-12')) {
 }
 ```
 
-**Only skip a lookup when the filter is intact and up to date.** If a read fails, a rebuild is incomplete or a removal was incorrect, check the database directly. See [membership safety](docs/false-positives.md).
+**Trust a negative result only when the filter is complete, current and intact.** During an incomplete rebuild, after a storage failure or whenever freshness is uncertain, query the authoritative store directly. Keep unique constraints and authorization checks there.
 
 ## Laravel
 
-Use a security-maintained Laravel release for new applications. Laravel 10 and 11 are historical compatibility targets outside upstream security support. The default memory store lasts for one application scope.
+The default memory store lives for one application scope. Run this example inside a booted application.
 
 ```php
 use SunnyNath\Bloom\Laravel\Facades\Bloom;
@@ -42,27 +57,50 @@ $articles->add('post-12');
 $possible = $articles->mightContain('post-12');
 ```
 
-Publish settings with `php artisan vendor:publish --tag=bloom-config` when you need custom connections or limits. Choose a persistent store before working across requests. `php artisan list bloom` shows the available [commands](docs/artisan.md). See [Laravel setup](docs/laravel.md) and [configuration](docs/configuration.md).
+For lookups across requests, provision a persistent filter once and open it on later requests. Changing the driver does not migrate the data. Switching stores, clearing or rebuilding requires a fresh handle.
+
+```sh
+php artisan list bloom
+php artisan vendor:publish --tag=bloom-config
+```
+
+Publishing settings is optional. Use a security-maintained Laravel version for new deployments. Laravel 10 and 11 are historical compatibility targets.
+
+[Laravel setup](docs/laravel.md) · [Configuration](docs/configuration.md) · [Artisan commands](docs/artisan.md)
 
 ## Choose a filter
 
-Filter | When to use it | Trade-off
----|---|---
-[Standard](docs/standard-bloom.md) | Known distinct count | Compact fixed bitmap. Excess inserts raise the false-positive rate.
-[Scalable](docs/scalable-bloom.md) | Uncertain growth | Adds layers within configured limits. Each layer adds lookup work.
-[Counting](docs/counting-bloom.md) | Independently tracked occurrences | 4, 8 or 16 bits per position. Only remove an authorized outstanding occurrence.
-[Native RedisBloom](docs/architecture/redisbloom.md) | Server-managed fixed or expanding filters | Separate format. No counting removal. Small filters can exceed the configured rate.
+| If you need to… | Start with | What to watch |
+|---|---|---|
+| Check a known number of distinct keys | [Standard](docs/standard-bloom.md) | Exceeding capacity increases false positives. |
+| Grow beyond the first allocation | [Scalable](docs/scalable-bloom.md) | Each new layer adds lookup work. |
+| Track repeated insertions and remove one occurrence | [Counting](docs/counting-bloom.md) | Choose 4-, 8- or 16-bit counters. Verify the occurrence independently before removal. |
+| Let Redis manage fixed or expanding filters | [Native RedisBloom](docs/reference/redisbloom.md) | Native storage has its own format. Small filters can exceed the requested rate. Counting removal is unavailable. |
 
-## Choose storage
+## Storage
 
-Start with [standalone PHP](docs/standalone-php.md) for a local process. On [shared hosting](docs/shared-hosting.md), use private local files or SQLite. For concurrent requests, background workers, containers or cloud deployments, compare MySQL, MariaDB, PostgreSQL and dedicated Redis in the [driver matrix](docs/driver-selection.md). Ordinary Redis has a 2 MiB portable image ceiling. Check [capacity and memory](docs/capacity-planning.md) before allocating.
+| Environment | Driver | Deployment notes |
+|---|---|---|
+| One request, command or job | Memory | Keep the same store instance for the lifetime of the data. |
+| Shared hosting or one local machine | Filesystem or SQLite | Use private writable storage. Files require reliable locking and atomic replacement. |
+| Applications sharing a transactional database | MySQL, MariaDB or PostgreSQL | Use a dedicated connection and transactional tables. |
+| Dedicated Redis primary | Ordinary Redis | Portable images have a 2 MiB ceiling. Prevent expiry and eviction. |
+| Redis with native Bloom commands | RedisBloom | Check server capabilities before provisioning. |
 
-For new Redis deployments, use a maintained, tested PhpRedis build. Predis 2.x is for historical compatibility only and has known advisories. Predis 3.x is unsupported.
+For new Redis deployments, use a maintained, compatible **PhpRedis** build on a dedicated nonpersistent connection. Predis 2.x is a historical compatibility option with known advisories. Predis 3.x is unsupported.
 
-Clear, replacement and rebuild invalidate existing handles. Reopen explicitly. Changing a driver does not migrate data. Persistent counting retries need the original operation token and authoritative generation. The 32-operation window is finite. Never authorize removal from a positive lookup. See [recovery](docs/recovery.md) and [production deployment](docs/production.md).
+[Compare drivers](docs/driver-selection.md) · [Shared hosting](docs/shared-hosting.md) · [Production deployment](docs/production.md)
 
-## Project
+## Counting safely
 
-Browse the [documentation](docs/README.md), [compatibility policy](docs/upgrading.md) and [changelog](CHANGELOG.md). For a source checkout, run `composer install`, `composer test` and `composer check`. See [contributing](CONTRIBUTING.md) and [private security reporting](SECURITY.md).
+A positive lookup cannot authorize removal. Two different values can share counter positions. Call `removeKnownPresent()` only after an independent record establishes an outstanding insertion of that exact typed value in the current generation.
 
-Released under the [MIT license](LICENSE).
+For recoverable writes, persist the complete token from `operationId()` before dispatch. Retry with the same token, value and operation using `addOnce()` or `removeKnownPresentOnce()`. Persistent counting filters retain the last **32 committed mutations**. If the outcome is uncertain and the receipt has expired, reconcile against the authoritative record before submitting another mutation.
+
+[Counting examples](docs/counting-bloom.md) · [Recovery](docs/recovery.md) · [Troubleshooting](docs/troubleshooting.md)
+
+## Contributing
+
+From a source checkout, run `composer install`, `composer test` and `composer check`. The core PHPUnit suite runs on PHP. Optional Python tools provide independent mathematical checks and coordinate multi-process tests. Package consumers do not need Python.
+
+[Contributing](CONTRIBUTING.md) · [Security reporting](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

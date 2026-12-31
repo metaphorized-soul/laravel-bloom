@@ -9,7 +9,7 @@ use SunnyNath\Bloom\Core\Enums\Membership;
 use SunnyNath\Bloom\Core\Exceptions\MembershipUnknown;
 use SunnyNath\Bloom\Core\ValueObjects\FilterInfo;
 
-/** @see docs/architecture/correctness.md for ordered, non-atomic batch guarantees. */
+/** @see docs/reference/extensions.md#membership-guarantees for ordered, non-atomic batch guarantees. */
 interface Filter
 {
     public function add(mixed $value): Insertion;

@@ -4,9 +4,9 @@ For Docker Desktop with Ubuntu under WSL2 or native Linux, see the [disposable i
 
 Use composer validate --strict, composer test (or composer test:unit), composer analyse and composer format:check. composer check runs the read-only suite. composer format applies Pint. Check installed PHP extensions with composer check-platform-reqs. CI resolves dependencies on Linux PHP 8.2–8.5 and Windows 8.4. Run GitHub Actions separately from local checks.
 
-composer check also runs php -n tests/standalone.php with a source-only autoloader. It exercises sizing, encoding, indexing and real standalone membership without Composer dependencies. PHPUnit reads [frozen vectors](../architecture/test-vectors.md) directly, including in CI. Python is optional for independent review.
+composer check also runs php -n tests/standalone.php with a source-only autoloader. It exercises sizing, encoding, indexing and real standalone membership without Composer dependencies. PHPUnit reads [frozen vectors](../reference/mathematics.md#compatibility-and-membership-diagnostics) directly, including in CI. Python is optional for independent review.
 
-Run php -n tests/Diagnostics/study.php baseline, study or bench separately for hash profile comparisons. The full study runs 400 trials with 20,000 probes each and may take several minutes. Keep these diagnostics outside CI. See [fixture verification](../architecture/test-vectors.md) for independent checks.
+Run php -n tests/Diagnostics/study.php baseline, study or bench separately for hash profile comparisons. The full study runs 400 trials with 20,000 probes each and may take several minutes. Keep these diagnostics outside CI. See [fixture verification](../reference/mathematics.md#compatibility-and-membership-diagnostics) for independent checks.
 
 ## Bitmap accuracy and performance
 
@@ -40,7 +40,7 @@ composer test:laravel -- 12
 composer analyse:laravel
 ```
 
-Repeat preparation, installation and `php tests/Laravel/run.php 12` with 13 substituted for 12 on a [compatible runtime](../architecture/compatibility.md). Use the isolated integration runner for the frozen Laravel 10 and 11 graphs with known advisories. The analysis script uses 12. For another major use `php vendor/bin/phpstan analyse -c phpstan.laravel.neon -a .build/consumer-13/vendor/autoload.php --no-progress` after installing that consumer. The runner exercises real Artisan discovery, publishing, cache builds and fresh boots. Do not point it at a production application.
+Repeat preparation, installation and `php tests/Laravel/run.php 12` with 13 substituted for 12 on a [compatible runtime](../reference/extensions.md#compatibility-plan). Use the isolated integration runner for the frozen Laravel 10 and 11 graphs with known advisories. The analysis script uses 12. For another major use `php vendor/bin/phpstan analyse -c phpstan.laravel.neon -a .build/consumer-13/vendor/autoload.php --no-progress` after installing that consumer. The runner exercises real Artisan discovery, publishing, cache builds and fresh boots. Do not point it at a production application.
 
 ## Filesystem integrity and concurrency
 
@@ -79,7 +79,7 @@ php tests/Database/cost.php
 
 The first two use real SQLite files by default. To test a server set BLOOM_TEST_DSN, BLOOM_TEST_USER and BLOOM_TEST_PASSWORD only for those two commands. Use an isolated empty disposable database exclusively. Tests create random table prefixes and intentionally alter test storage engines on MySQL and MariaDB. Destroy the disposable instance afterwards. See the [integration runner](../../tools/integration/README.md) for service setup. Do not use production credentials.
 
-The process harness uses test-only PDO instrumentation, file barriers, timeouts, independent readers and writers, real process kills, and explicit exceptions before and after commit. The benchmark records five samples per operation and 25 per lookup path. SQL and BLOB counters refer only to database statements. A zero in another driver’s SQL column says nothing about physical I/O. Diagnostic databases and filesystem images remain in ignored .build for review. See the [installation guide](../architecture/database.md) and the existing Laravel consumer commands above.
+The process harness uses test-only PDO instrumentation, file barriers, timeouts, independent readers and writers, real process kills, and explicit exceptions before and after commit. The benchmark records five samples per operation and 25 per lookup path. SQL and BLOB counters refer only to database statements. A zero in another driver’s SQL column says nothing about physical I/O. Diagnostic databases and filesystem images remain in ignored .build for review. See the [installation guide](../reference/database.md#transactional-database-storage) and the existing Laravel consumer commands above.
 
 ## SQLite encoding compatibility
 

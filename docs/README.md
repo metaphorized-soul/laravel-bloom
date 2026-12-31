@@ -29,4 +29,13 @@
 - [Troubleshooting](troubleshooting.md)
 - [API stability and upgrades](upgrading.md)
 
-See the [architecture](architecture/overview.md), [PHP API](architecture/public-api.md) and [correctness contract](architecture/correctness.md).
+## Technical reference
+
+- [Contracts and driver extensions](reference/extensions.md)
+- [Sizing, hashing and probability](reference/mathematics.md)
+- [Portable storage and filter lifecycles](reference/storage-formats.md)
+- [Filesystem storage](reference/filesystem.md)
+- [Database storage](reference/database.md)
+- [Laravel integration and commands](reference/laravel.md)
+- [Standard Redis bitmap storage](reference/redis.md)
+- [Native RedisBloom](reference/redisbloom.md)

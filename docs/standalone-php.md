@@ -48,4 +48,4 @@ $store->verify($name);
 $possible = $store->open($name)->mightContain('batch-42');
 ```
 
-Use [file-backed SQLite or a transactional server](architecture/database.md) to survive process exit.
+Use [file-backed SQLite or a transactional server](reference/database.md#transactional-database-storage) to survive process exit.

@@ -1,6 +1,6 @@
 # API stability and upgrades
 
-The planned first stable major covers the documented [public PHP API](architecture/public-api.md), Core contracts, enums, documented value objects and exceptions, filter factories, store construction and lifecycle methods, [extension points](architecture/driver-extensions.md), Laravel manager and facade, configuration keys and documented [command interface](artisan.md). The optional CountingSnapshot contract provides coherent metadata and statistics. Implementations without it can use separate labelled reads.
+The planned first stable major covers the documented [public PHP API](reference/extensions.md#public-api), Core contracts, enums, documented value objects and exceptions, filter factories, store construction and lifecycle methods, [extension points](reference/extensions.md#driver-extensions), Laravel manager and facade, configuration keys and documented [command interface](artisan.md). The optional CountingSnapshot contract provides coherent metadata and statistics. Implementations without it can use separate labelled reads.
 
 Treat @internal classes, private helpers, raw page writers, Lua protocols, testing tools and undocumented container wiring as implementation details. Generate a review inventory from a source checkout with `python tools/release/api.py`. Visibility alone is not a support promise.
 

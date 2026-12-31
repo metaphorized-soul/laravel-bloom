@@ -1,7 +1,0 @@
-# Compatibility and membership diagnostics
-
-Run composer test on 64-bit PHP. tests/Fixtures/portable-v1.json preserves typed-v1 bytes, the original 70 unsigned reductions, 18 progression vectors and nine conventional sizing examples. The historical PHP implementation is test-only. floyd-v1.json freezes the same 18 frames with m, k, ordered positions and per-ordinal hex digests plus 12 revised sizing cases.
-
-Use Python 3.13 with xxhash 4.1.0 in isolation for optional verification. Run python tests/reference.py first, then python tests/reference_r1.py. The latter reuses checked frames, uses unbounded modulo and combinations, searches all k with 90-digit Decimal arithmetic and enumerates historical masks. Add --probe for the revised integer and prefix trials. Add --cost with bench output on standard input to count historical retries. Use --write only for reviewed fixture creation. Never replace historical answers to hide a mismatch.
-
-Run php -n tests/Diagnostics/study.php with baseline for four integer cases, study for five families across 40 shapes or bench for five timing samples. Accuracy rows show profile, capacity, target, bits, k, estimate, family, occupancy, probes, false positives and observed rate. Each PHP trial rechecks every insertion. Bench rows show profile, capacity, target, bits, k, median milliseconds per 5000, sequences/second and incremental peak PHP bytes. Diagnostics use test-only byte strings and no persistent storage. Local observations are recorded in the the current profile reports.
